@@ -1,0 +1,78 @@
+uniform sampler2D u_scene;
+uniform sampler2D u_trail;
+uniform vec2  u_trailTexel;
+uniform vec2  u_aspect;   // (1, h/w): distances below are in viewport WIDTHS
+uniform float u_time;
+
+// cursor trail
+uniform float u_warp;
+uniform float u_shade;
+
+// page-transition hole
+uniform vec2  u_center;   // uv
+uniform float u_p;        // 0 untouched → 1 screen swallowed
+uniform float u_lens;
+uniform float u_orbit;
+uniform float u_aberr;
+uniform float u_wave;
+uniform float u_rim;
+
+varying vec2 vUv;
+
+#define PI 3.14159265
+
+vec2 rot(vec2 v, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return mat2(c, -s, s, c) * v;
+}
+
+// Three soft lobes beating against five — the rim never reads as a perfect circle.
+float lobes(float a) {
+  return sin(a * 3.0 + u_time * 0.7) * 0.6 + sin(a * 5.0 - u_time * 0.45) * 0.4;
+}
+
+void main() {
+  vec2 uv = vUv;
+
+  // 1. Trail: read the height field's slope and push the page "uphill".
+  float hl = texture2D(u_trail, uv - vec2(u_trailTexel.x, 0.0)).r;
+  float hr = texture2D(u_trail, uv + vec2(u_trailTexel.x, 0.0)).r;
+  float hd = texture2D(u_trail, uv - vec2(0.0, u_trailTexel.y)).r;
+  float hu = texture2D(u_trail, uv + vec2(0.0, u_trailTexel.y)).r;
+  vec2 grad = vec2(hr - hl, hu - hd);
+  uv -= grad * u_warp;
+  float light = dot(grad, vec2(-0.6247, 0.7809)) * u_shade; // normalize(-0.4, 0.5)
+
+  vec3 col;
+
+  if (u_p > 0.0001) {
+    // 2. Hole: a growing dark disc that lenses and swirls the page around its rim.
+    vec2 q = (uv - u_center) * u_aspect;
+    float r = length(q) + 1e-5;
+    float a = atan(q.y, q.x + 1e-6);
+
+    float full = length(u_aspect) * 1.15; // reaches the farthest corner from anywhere
+    float R = u_p * full * (1.0 + u_wave * sin(PI * u_p) * lobes(a));
+
+    float k = clamp(R / r, 0.0, 1.0);
+    vec2 qs = rot(q, u_orbit * k * k);            // frame dragging
+    float defl = (R * u_lens) * (R * u_lens) / r; // 1/r deflection, Einstein-ring style
+    vec2 dir = qs / r;
+    vec2 base = qs + dir * defl;
+    vec2 ab = dir * defl * u_aberr;
+
+    col.r = texture2D(u_scene, u_center + (base + ab) / u_aspect).r;
+    col.g = texture2D(u_scene, u_center + base / u_aspect).g;
+    col.b = texture2D(u_scene, u_center + (base - ab) / u_aspect).b;
+
+    float inside = 1.0 - smoothstep(R - 0.003, R + 0.003, r);
+    float dr = (r - R) / 0.012; // squared by hand: pow() is undefined for a negative base
+    float rim = exp(-dr * dr) * sin(PI * u_p);
+    col = mix(col, vec3(0.027), inside) + rim * u_rim;
+  } else {
+    col = texture2D(u_scene, uv).rgb;
+  }
+
+  gl_FragColor = vec4(col + light, 1.0);
+}
