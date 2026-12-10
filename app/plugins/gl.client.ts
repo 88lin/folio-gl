@@ -33,6 +33,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     canvas.remove()
     return plain()
   }
+  // tells the inline boot script that WebGL really came up (it otherwise falls back to HTML)
+  html.dataset.glReady = '1'
 
   // context lost (GPU reset, too many tabs): reload once into a clean state — never loop
   canvas.addEventListener('webglcontextlost', (e) => {

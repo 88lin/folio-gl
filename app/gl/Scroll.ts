@@ -34,6 +34,8 @@ export class Scroll {
   enabled = true
   /** Set on popstate; an attach within the next few seconds restores its saved position. */
   restoreAt = -Infinity
+  /** Called whenever the attached element or its size changes, so planes can re-measure. */
+  onLayout: (() => void) | null = null
 
   private el: HTMLElement | null = null
   private mode: ScrollAxis = 'auto'
@@ -77,6 +79,16 @@ export class Scroll {
     return this.max <= 0 ? 0 : clamp(this.current / this.max, 0, 1)
   }
 
+  /** Still easing towards the target. */
+  get busy() {
+    return this.boost !== 0 || Math.abs(this.target - this.current) > 0.05
+  }
+
+  /** Fingerprint of what this writes, for render-on-demand. */
+  get sig() {
+    return `${this.axis}${this.current.toFixed(2)}`
+  }
+
   attach(el: HTMLElement, opts: ScrollOptions = {}) {
     if (this.el) this.detach(this.el)
     this.el = el
@@ -98,6 +110,7 @@ export class Scroll {
       this.pendingUntil = performance.now() + 1500
       this.applyPending()
     }
+    this.onLayout?.()
   }
 
   detach(el: HTMLElement | null | undefined) {
@@ -110,6 +123,7 @@ export class Scroll {
     this.boost = 0
     this.pending = null
     this.endDrag()
+    this.onLayout?.()
   }
 
   measure() {
@@ -133,6 +147,7 @@ export class Scroll {
     this.target = clamp(this.target, 0, this.max)
     this.current = clamp(this.current, 0, this.max)
     this.applyPending()
+    this.onLayout?.()
   }
 
   /** Layout can still grow right after attach (fonts, images) — keep trying the restore for a moment. */

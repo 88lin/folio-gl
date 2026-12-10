@@ -20,6 +20,7 @@ export class Core {
 
   private resizeCbs = new Set<() => void>()
   private resizeRaf = 0
+  private ro: ResizeObserver | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     // Raw sRGB in, raw sRGB out — the custom shaders see exactly the exported colours.
@@ -44,6 +45,13 @@ export class Core {
     this.target = new THREE.WebGLRenderTarget(1, 1, { samples: 4 })
 
     window.addEventListener('resize', this.onWindowResize)
+    // The canvas is sized by CSS, so watching it also catches what `resize` misses: a tab
+    // opened in the background (no viewport yet), a docked devtools panel, an iframe.
+    if (typeof ResizeObserver !== 'undefined') {
+      this.ro = new ResizeObserver(this.onWindowResize)
+      this.ro.observe(canvas)
+    }
+    document.addEventListener('visibilitychange', this.onVisibility)
     this.resize()
   }
 
@@ -59,9 +67,18 @@ export class Core {
     this.resizeRaf = requestAnimationFrame(this.resize)
   }
 
+  /** A background tab can be laid out at 0 × 0; rAF does not run there, so catch up on return. */
+  private onVisibility = () => {
+    if (document.visibilityState === 'visible') this.resize()
+  }
+
   resize = () => {
-    this.width = Math.max(1, window.innerWidth)
-    this.height = Math.max(1, window.innerHeight)
+    const w = window.innerWidth
+    const h = window.innerHeight
+    if (w < 1 || h < 1) return // no viewport yet — keep the last good size instead of 1 × 1
+
+    this.width = w
+    this.height = h
     this.small = this.width < GL_CONFIG.smallBreakpoint
     this.dpr = Math.min(window.devicePixelRatio || 1, GL_CONFIG.dpr)
 

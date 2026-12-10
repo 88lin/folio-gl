@@ -19,10 +19,10 @@ type FrameCallback = (f: FrameContext) => void
 /**
  * The WebGL singleton. Frame order matters:
  *   1. pointer probe + scroll writes the DOM transform
- *   2. page frame callbacks (the home page tracks its centred card)
- *   3. planes read the DOM rects and place meshes
+ *   2. planes read their (cached) layout position and place meshes
+ *   3. page frame callbacks (the home page tracks its centred card from the plane rects)
  *   4. backdrop + trail
- *   5. scene → offscreen target → post → screen
+ *   5. scene → offscreen target → post → screen — only when something actually moved
  */
 export class GL {
   readonly core: Core
@@ -41,6 +41,10 @@ export class GL {
   private frame: FrameContext = {
     dt: 0, time: 0, vel: 0, axis: 'y', ready: false, readyAt: -1, small: false, px: 0, py: 0, target: null,
   }
+  /** Something outside the simulation changed the picture (resize, tab back) — draw once. */
+  private dirty = true
+  private sig = ''
+  private lastRender = -1
 
   static supported() {
     try {
@@ -53,13 +57,23 @@ export class GL {
   constructor(canvas: HTMLCanvasElement) {
     this.core = new Core(canvas)
     this.textures = new Textures(this.core.renderer)
-    this.planes = new Planes(this.core, this.textures)
+    this.planes = new Planes(this.core, this.textures, this.scroll)
     this.backdrop = new Backdrop(this.core)
     this.trail = new Trail(this.core, this.pointer)
     this.post = new Post(this.core, this.trail)
     this.transition = new Transition(this.post)
 
-    this.core.onResize(() => this.scroll.measure())
+    this.core.onResize(() => {
+      this.scroll.measure()
+      this.dirty = true
+    })
+    this.scroll.onLayout = () => this.planes.invalidate()
+    // late layout: web fonts and images can move planes that were already measured
+    document.fonts?.ready.then(() => this.planes.invalidate())
+    window.addEventListener('load', () => this.planes.invalidate())
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.dirty = true
+    })
     gsap.ticker.add(this.tick) // one clock for GSAP tweens and rendering (rAF pauses in hidden tabs)
 
     // never wait forever for the intro
@@ -135,6 +149,7 @@ export class GL {
     f.py = this.pointer.y
     f.target = this.pointer.target
 
+    this.planes.update(f)
     for (const cb of this.frameCbs) {
       try {
         cb(f)
@@ -142,9 +157,18 @@ export class GL {
         console.warn('[gl] frame callback failed', err)
       }
     }
-    this.planes.update(f)
     this.backdrop.update(dt)
     this.trail.update(dt)
+
+    // Draw only when something moved. The signature covers every value written to the GPU,
+    // `busy` covers the time-driven shaders (hover drift, the hole's rim), and the heartbeat
+    // repaints twice a second so a missed change can never leave a stale frame for long.
+    const busy = this.scroll.busy || this.planes.busy || this.backdrop.busy || this.trail.busy || this.transition.busy
+    const sig = `${this.scroll.sig}|${this.planes.sig}|${this.backdrop.sig}|${this.trail.sig}|${this.transition.sig}`
+    if (!this.dirty && !busy && sig === this.sig && time - this.lastRender < 0.5) return
+    this.dirty = false
+    this.sig = sig
+    this.lastRender = time
 
     const { renderer, scene, camera, target } = this.core
     renderer.setRenderTarget(target)

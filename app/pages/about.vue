@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Media } from '../../shared/types'
-import { about } from '../../shared/about'
+import { about } from '~~/shared/about'
 
 const site = useSite()
 const content = ref<HTMLElement>()

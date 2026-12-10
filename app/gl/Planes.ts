@@ -1,5 +1,6 @@
 import type { Core } from './Core'
 import type { Textures } from './textures'
+import type { Scroll } from './Scroll'
 import { GL_CONFIG } from './config'
 import { DomPlane, type FrameContext, type PlaneHost, type PlaneOptions } from './DomPlane'
 
@@ -11,14 +12,34 @@ export class Planes implements PlaneHost {
   private flyingFrom: { el: HTMLElement; label: HTMLElement | null } | null = null
   private orphan = 0
 
-  constructor(private core: Core, private textures: Textures) {
-    core.onResize(() => {
-      for (const p of this.list) p.invalidate()
-    })
+  constructor(private core: Core, private textures: Textures, private scroll: Scroll) {
+    core.onResize(() => this.invalidate())
   }
 
   get hasFlight() {
     return this.flying !== null
+  }
+
+  /** The plane mirroring `el`, if there is one. */
+  get(el: Element) {
+    for (const p of this.list) if (p.el === el) return p
+    return undefined
+  }
+
+  /** Layout may have moved: every plane re-reads its element on the next frame. */
+  invalidate() {
+    for (const p of this.list) p.invalidate()
+  }
+
+  get busy() {
+    for (const p of this.list) if (p.busy) return true
+    return false
+  }
+
+  get sig() {
+    let s = ''
+    for (const p of this.list) s += `${p.sig}|`
+    return s
   }
 
   add(el: HTMLElement, opts: PlaneOptions): DomPlane {
@@ -30,7 +51,7 @@ export class Planes implements PlaneHost {
       p.adopt(el, opts)
       return p
     }
-    const p = new DomPlane(this.core, this.textures, this, el, opts)
+    const p = new DomPlane(this.core, this.textures, this, this.scroll, el, opts)
     this.list.add(p)
     return p
   }

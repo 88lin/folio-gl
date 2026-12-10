@@ -44,8 +44,10 @@ useGlFrame((f) => {
   let best = 0
   let bestD = Infinity
   for (let i = 0; i < cards.length; i++) {
-    const r = cards[i]!.getBoundingClientRect()
-    const d = f.axis === 'x' ? Math.abs(r.left + r.width / 2 - W / 2) : Math.abs(r.top + r.height / 2 - H / 2)
+    // the planes already measured these this frame — no layout read of our own
+    const r = gl.planes.get(cards[i]!)?.rect
+    if (!r) continue
+    const d = f.axis === 'x' ? Math.abs(r.x + r.w / 2 - W / 2) : Math.abs(r.y + r.h / 2 - H / 2)
     if (d < bestD) {
       bestD = d
       best = i

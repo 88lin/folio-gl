@@ -24,7 +24,8 @@ export class Trail {
   private pass: FullscreenPass
   private last = new THREE.Vector2(0.5, 0.5)
   private amp = 0
-  private idle = 0
+  /** Starts settled: nothing to simulate until the pointer first moves. */
+  private idle = 4
 
   constructor(private core: Core, private pointer: Pointer) {
     this.enabled = core.halfFloat && finePointer() && !reducedMotion()
@@ -61,6 +62,15 @@ export class Trail {
 
   get texture() {
     return this.a.texture
+  }
+
+  /** The field has not died out yet. */
+  get busy() {
+    return this.enabled && this.idle <= 3
+  }
+
+  get sig() {
+    return this.amp.toFixed(5)
   }
 
   private resize = () => {

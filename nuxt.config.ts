@@ -6,8 +6,12 @@ import tailwindcss from '@tailwindcss/vite'
  *  - `gl-on`       → mouse + a real GPU with WebGL2: the canvas draws the images, we own scrolling
  *  - `no-gl`       → touch devices / no WebGL2: plain HTML with native scrolling
  *  - `intro-done`  → added by the loader; added here too after 4.5 s so nothing can stay hidden
+ *  - `data-gl-ready` → set by the GL plugin once WebGL is really running. Without it this
+ *    script gives up after 4 s and falls back to `no-gl`: the `gl-on` styles hide the
+ *    images and switch scrolling off, so a bundle that never loads would leave a black,
+ *    unscrollable page.
  */
-const boot = `(function(d){var h=d.documentElement;h.classList.add('js');var ok=false;try{if(window.matchMedia('(hover: hover) and (pointer: fine)').matches){var c=d.createElement('canvas'),g=c.getContext('webgl2',{failIfMajorPerformanceCaveat:true});ok=!!g;var x=g&&g.getExtension('WEBGL_lose_context');if(x)x.loseContext()}}catch(e){ok=false}h.classList.add(ok?'gl-on':'no-gl');setTimeout(function(){h.classList.add('intro-done')},4500)})(document)`
+const boot = `(function(d){var h=d.documentElement;h.classList.add('js');var ok=false;try{if(window.matchMedia('(hover: hover) and (pointer: fine)').matches){var c=d.createElement('canvas'),g=c.getContext('webgl2',{failIfMajorPerformanceCaveat:true});ok=!!g;var x=g&&g.getExtension('WEBGL_lose_context');if(x)x.loseContext()}}catch(e){ok=false}h.classList.add(ok?'gl-on':'no-gl');setTimeout(function(){if(ok&&!h.dataset.glReady){h.classList.remove('gl-on');h.classList.add('no-gl')}},4000);setTimeout(function(){h.classList.add('intro-done')},4500)})(document)`
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',

@@ -50,13 +50,27 @@ export class Backdrop {
     this.centerYTarget = y
   }
 
+  /** Still easing towards the requested light. */
+  get busy() {
+    return Math.abs(this.strength - this.strengthTarget) > 0
+      || Math.abs(this.centerY - this.centerYTarget) > 0
+      || Math.abs(this.color.r - this.target.r) + Math.abs(this.color.g - this.target.g) + Math.abs(this.color.b - this.target.b) > 0
+  }
+
+  get sig() {
+    return `${this.color.r.toFixed(4)},${this.color.g.toFixed(4)},${this.color.b.toFixed(4)},${this.strength.toFixed(4)},${this.centerY.toFixed(4)}`
+  }
+
   update(dt: number) {
     const k = reducedMotion() ? 50 : GL_CONFIG.backdrop.follow
-    this.color.r = damp(this.color.r, this.target.r, k, dt)
-    this.color.g = damp(this.color.g, this.target.g, k, dt)
-    this.color.b = damp(this.color.b, this.target.b, k, dt)
-    this.strength = damp(this.strength, this.strengthTarget, k, dt)
-    this.centerY = damp(this.centerY, this.centerYTarget, k, dt)
+    // Snap once the difference is below what 8 bits can show, otherwise an exponential ease
+    // never quite arrives and the renderer stays awake for seconds after the light has settled.
+    const ease = (cur: number, to: number) => (Math.abs(to - cur) < 5e-4 ? to : damp(cur, to, k, dt))
+    this.color.r = ease(this.color.r, this.target.r)
+    this.color.g = ease(this.color.g, this.target.g)
+    this.color.b = ease(this.color.b, this.target.b)
+    this.strength = ease(this.strength, this.strengthTarget)
+    this.centerY = ease(this.centerY, this.centerYTarget)
     const u = this.mesh.material.uniforms
     u.u_glow.value.copy(this.color)
     u.u_strength.value = this.strength

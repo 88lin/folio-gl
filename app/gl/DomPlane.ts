@@ -4,6 +4,7 @@ import type { Core } from './Core'
 import { CAMERA_Z } from './Core'
 import type { Textures } from './textures'
 import { textureSize } from './textures'
+import type { Scroll } from './Scroll'
 import { GL_CONFIG } from './config'
 import { type Rect, clamp, color, damp, lerp, lerpRect, radiusOf, rectOf, reducedMotion, tween } from './utils'
 import { NOISE, SHAPE } from './shaders/chunks'
@@ -12,6 +13,9 @@ import cardFrag from './shaders/card.frag?raw'
 
 const C = GL_CONFIG.card
 const fragmentShader = NOISE + SHAPE + cardFrag
+
+/** `?gldebug` → compare the cached rects with the real ones and warn when they drift apart. */
+const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('gldebug')
 
 export interface PlaneOptions {
   src: string
@@ -76,11 +80,16 @@ export class DomPlane {
   private disposed = false
   private delay: number
   private readonly still = reducedMotion()
+  /** Layout position without the scroller's transform, re-read only when layout can have changed. */
+  private base: Rect | null = null
+  /** Whether `el` sits inside the element the scroller is attached to. */
+  private inScroll = false
 
   constructor(
     private core: Core,
     private textures: Textures,
     private host: PlaneHost,
+    private scroll: Scroll,
     el: HTMLElement,
     opts: PlaneOptions,
   ) {
@@ -154,6 +163,47 @@ export class DomPlane {
     return this.flight !== null
   }
 
+  /** Still animating: a flight, the hover drift, or any running tween on the material. */
+  get busy() {
+    const u = this.u
+    return this.flight !== null
+      || u.u_hover.value > 0.001
+      || gsap.isTweening(u.u_reveal) || gsap.isTweening(u.u_zoom)
+      || gsap.isTweening(u.u_alpha) || gsap.isTweening(u.u_hasTex)
+  }
+
+  /** Fingerprint of everything written to the GPU (u_time left out: it only matters while busy). */
+  get sig() {
+    const u = this.u
+    return [
+      this.rect.x, this.rect.y, this.rect.w, this.rect.h,
+      u.u_alpha.value, u.u_reveal.value, u.u_zoom.value, u.u_hasTex.value,
+      u.u_hover.value, u.u_vel.value, u.u_lean.value, u.u_dim.value, u.u_radius.value,
+      u.u_mouse.value.x, u.u_mouse.value.y, u.u_parallax.value.x, u.u_parallax.value.y,
+      this.mesh.visible ? 1 : 0,
+    ].map((v) => v.toFixed(3)).join(',')
+  }
+
+  /**
+   * Read the element's layout position. The scroller's own transform is added back, so the
+   * cached rect is in un-scrolled page coordinates and every frame only has to subtract
+   * the current scroll offset — no `getBoundingClientRect` per plane per frame.
+   */
+  private measure() {
+    const el = this.el
+    if (!el) {
+      this.base = null
+      return
+    }
+    const r = rectOf(el)
+    const s = this.scroll
+    this.inScroll = !!s.el && s.el.contains(el)
+    const off = this.inScroll ? s.current : 0
+    this.base = s.axis === 'x'
+      ? { x: r.x + off, y: r.y, w: r.w, h: r.h }
+      : { x: r.x, y: r.y + off, w: r.w, h: r.h }
+  }
+
   reveal(delay = 0) {
     const R = GL_CONFIG.reveal
     const d = this.still ? 0.01 : 1
@@ -174,6 +224,8 @@ export class DomPlane {
     this.resetLabel()
     this.el = null
     this.label = null
+    this.base = null
+    this.inScroll = false
   }
 
   /** Undo a detach (the navigation it was for did not happen). */
@@ -181,6 +233,7 @@ export class DomPlane {
     this.el = el
     this.label = label
     this.labelAnchor = null
+    this.base = null
     this.fade(1, 0.3)
   }
 
@@ -196,6 +249,7 @@ export class DomPlane {
     this.baseZoom = 1 + this.parallax * 2.4
     this.label = opts.label ?? null
     this.labelAnchor = null
+    this.base = null
     this.revealed = true
     el.classList.add('is-revealed')
 
@@ -215,8 +269,9 @@ export class DomPlane {
     })
   }
 
-  /** Layout changed — re-read the label's offsets next frame. */
+  /** Layout changed — re-read the element's rect and the label's offsets next frame. */
   invalidate() {
+    this.base = null
     this.labelAnchor = null
     if (this.el) this.radius = radiusOf(this.el)
   }
@@ -226,7 +281,18 @@ export class DomPlane {
 
     if (this.el) {
       if (!this.el.isConnected) return // unmounting this frame; the component will remove us
-      const r = rectOf(this.el)
+      if (!this.base) this.measure()
+      const b = this.base!
+      const s = this.scroll
+      const off = this.inScroll ? s.current : 0
+      const r: Rect = s.axis === 'x'
+        ? { x: b.x - off, y: b.y, w: b.w, h: b.h }
+        : { x: b.x, y: b.y - off, w: b.w, h: b.h }
+      if (DEBUG) {
+        const real = rectOf(this.el)
+        const drift = Math.max(Math.abs(real.x - r.x), Math.abs(real.y - r.y), Math.abs(real.w - r.w), Math.abs(real.h - r.h))
+        if (drift > 1) console.warn('[gl] rect drift', drift.toFixed(1), this.src)
+      }
       if (this.flight) {
         const t = this.flight.t
         this.rect = lerpRect(this.flight.from, r, t)

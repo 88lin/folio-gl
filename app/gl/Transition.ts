@@ -16,6 +16,14 @@ export class Transition {
 
   constructor(private post: Post) {}
 
+  get busy() {
+    return gsap.isTweening(this.post.uniforms.u_p)
+  }
+
+  get sig() {
+    return this.post.uniforms.u_p.value.toFixed(4)
+  }
+
   async cover(center: THREE.Vector2) {
     const u = this.post.uniforms
     u.u_center.value.set(
