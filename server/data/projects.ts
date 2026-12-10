@@ -3,9 +3,10 @@ import type { Project } from '../../shared/types'
 /**
  * Local content. Image paths are relative to /public and get the app base URL
  * prepended in server/utils/cms.ts. Order here = order on the site.
- * Every project has: cover (1800×1232), gallery[0] wide (1920×1097), gallery[1] tall (1100×1336).
+ * Every project has: cover (1800×1232) + cover.mp4 (6 s loop, 1200×822, a light sweeping
+ * over the still), gallery[0] wide (1920×1097), gallery[1] tall (1100×1336).
  */
-const cover = (slug: string, alt: string, video?: string) => ({ url: `images/${slug}/cover.webp`, width: 1800, height: 1232, alt, video })
+const cover = (slug: string, alt: string) => ({ url: `images/${slug}/cover.webp`, width: 1800, height: 1232, alt, video: `images/${slug}/cover.mp4` })
 const wide = (slug: string, alt: string) => ({ url: `images/${slug}/01.webp`, width: 1920, height: 1097, alt })
 const tall = (slug: string, alt: string) => ({ url: `images/${slug}/02.webp`, width: 1100, height: 1336, alt })
 
@@ -22,7 +23,7 @@ export const localProjects: Project[] = [
     accent: '#e4a35c',
     cardRatio: 1,
     focus: { x: 0.68, y: 0.5 },
-    cover: cover('lumen-atlas', 'An amber glass sphere resting on a slab of slate', 'images/lumen-atlas/cover.mp4'),
+    cover: cover('lumen-atlas', 'An amber glass sphere resting on a slab of slate'),
     gallery: [
       wide('lumen-atlas', 'The amber sphere on a long slate plinth'),
       tall('lumen-atlas', 'Three small amber spheres on stepped stone'),

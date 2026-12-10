@@ -63,6 +63,60 @@ let sharedGeometry: THREE.PlaneGeometry | null = null
 const geometry = () => (sharedGeometry ??= new THREE.PlaneGeometry(1, 1, 40, 24))
 
 /**
+ * One decoder per clip, shared by every plane that shows it. The endless rail repeats
+ * cards, so the same file can be on screen three times at once.
+ */
+interface Clip {
+  src: string
+  el: HTMLVideoElement
+  tex: THREE.VideoTexture
+  ready: boolean
+  /** Planes currently holding it. */
+  refs: number
+  /** Planes currently hovering it. */
+  wanted: number
+  onReady: Set<() => void>
+}
+
+const clips = new Map<string, Clip>()
+
+function acquireClip(src: string): Clip {
+  let c = clips.get(src)
+  if (!c) {
+    const el = document.createElement('video')
+    el.muted = true
+    el.loop = true
+    el.playsInline = true
+    el.preload = 'auto'
+    el.crossOrigin = 'anonymous'
+    const tex = new THREE.VideoTexture(el)
+    tex.minFilter = THREE.LinearFilter
+    tex.magFilter = THREE.LinearFilter
+    tex.generateMipmaps = false
+    c = { src, el, tex, ready: false, refs: 0, wanted: 0, onReady: new Set() }
+    el.addEventListener('loadeddata', () => {
+      c!.ready = true
+      for (const cb of c!.onReady) cb()
+    })
+    el.src = src
+    el.load()
+    clips.set(src, c)
+  }
+  c.refs++
+  return c
+}
+
+function releaseClip(c: Clip) {
+  c.refs--
+  if (c.refs > 0 || clips.get(c.src) !== c) return
+  c.el.pause()
+  c.el.removeAttribute('src')
+  c.el.load() // frees the decoder and the connection
+  c.tex.dispose()
+  clips.delete(c.src)
+}
+
+/**
  * One DOM element ↔ one mesh. Every frame the element's rect is read and the
  * mesh is placed on it (1 unit = 1 px at z = 0). Layout stays in CSS; the
  * picture, its corners and all of its motion live in the shader.
@@ -91,9 +145,8 @@ export class DomPlane {
   /** Whether `el` sits inside the element the scroller is attached to. */
   private inScroll = false
   private videoSrc: string | null
-  private video: HTMLVideoElement | null = null
-  private videoTex: THREE.VideoTexture | null = null
-  private videoReady = false
+  private clip: Clip | null = null
+  private wants = false
   private videoQueued = false
   private revealOnEnter: boolean
 
@@ -187,7 +240,7 @@ export class DomPlane {
     return this.flight !== null
       || u.u_hover.value > 0.001
       || u.u_mix.value > 0.001
-      || (this.video !== null && !this.video.paused)
+      || (this.clip !== null && !this.clip.el.paused)
       || gsap.isTweening(u.u_reveal) || gsap.isTweening(u.u_zoom)
       || gsap.isTweening(u.u_alpha) || gsap.isTweening(u.u_hasTex)
   }
@@ -226,44 +279,30 @@ export class DomPlane {
 
   // ── clip ───────────────────────────────────────────────────────────
 
-  private onVideoReady = () => {
-    const v = this.video
-    if (!v || !this.videoTex) return
-    this.videoReady = true
-    this.u.u_imgSize2.value.set(v.videoWidth || 1, v.videoHeight || 1)
-    this.u.u_tex2.value = this.videoTex
+  private onClipReady = () => {
+    const c = this.clip
+    if (!c) return
+    this.u.u_imgSize2.value.set(c.el.videoWidth || 1, c.el.videoHeight || 1)
+    this.u.u_tex2.value = c.tex
   }
 
-  private ensureVideo() {
-    if (this.video || !this.videoSrc || this.disposed) return
-    const v = document.createElement('video')
-    v.muted = true
-    v.loop = true
-    v.playsInline = true
-    v.preload = 'auto'
-    v.crossOrigin = 'anonymous'
-    v.addEventListener('loadeddata', this.onVideoReady)
-    const tex = new THREE.VideoTexture(v)
-    tex.minFilter = THREE.LinearFilter
-    tex.magFilter = THREE.LinearFilter
-    tex.generateMipmaps = false
-    this.video = v
-    this.videoTex = tex
-    v.src = this.videoSrc
-    v.load()
+  private ensureClip() {
+    if (this.clip || !this.videoSrc || this.disposed) return
+    this.clip = acquireClip(this.videoSrc)
+    this.clip.onReady.add(this.onClipReady)
+    if (this.clip.ready) this.onClipReady()
   }
 
-  private disposeVideo() {
-    const v = this.video
-    if (!v) return
-    v.removeEventListener('loadeddata', this.onVideoReady)
-    v.pause()
-    v.removeAttribute('src')
-    v.load() // release the decoder and the network connection
-    this.videoTex?.dispose()
-    this.video = null
-    this.videoTex = null
-    this.videoReady = false
+  private disposeClip() {
+    const c = this.clip
+    if (!c) return
+    c.onReady.delete(this.onClipReady)
+    if (this.wants) {
+      c.wanted--
+      this.wants = false
+    }
+    releaseClip(c)
+    this.clip = null
     this.videoQueued = false
     this.u.u_tex2.value = null
     this.u.u_mix.value = 0
@@ -273,20 +312,24 @@ export class DomPlane {
   private updateVideo(hovered: boolean, visible: boolean, ready: boolean, dt: number) {
     if (!this.videoSrc || this.still) return
     const want = hovered && visible
-    if (want) this.ensureVideo()
+    if (want) this.ensureClip()
     // warm the clip up once the card is on screen, so the first hover starts instantly
-    else if (ready && visible && !this.video && !this.videoQueued) {
+    else if (ready && visible && !this.clip && !this.videoQueued) {
       this.videoQueued = true
-      const run = () => this.ensureVideo()
+      const run = () => this.ensureClip()
       if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 2500 })
       else window.setTimeout(run, 1200)
     }
-    const v = this.video
-    if (v) {
-      if (want && v.paused) void v.play().catch(() => {})
-      else if (!want && !v.paused) v.pause()
+    const c = this.clip
+    if (c && want !== this.wants) {
+      // several planes can show the same clip (the endless rail repeats cards): it plays
+      // while any of them is hovered
+      this.wants = want
+      c.wanted += want ? 1 : -1
+      if (c.wanted > 0 && c.el.paused) void c.el.play().catch(() => {})
+      else if (c.wanted <= 0 && !c.el.paused) c.el.pause()
     }
-    const playing = !!v && this.videoReady && !v.paused
+    const playing = !!c && c.ready && !c.el.paused
     this.u.u_mix.value = damp(this.u.u_mix.value, playing ? 1 : 0, 6, dt)
   }
 
@@ -339,7 +382,7 @@ export class DomPlane {
     this.revealed = true
     this.u.u_focus.value.set(opts.focus?.x ?? 0.5, opts.focus?.y ?? 0.5)
     if ((opts.video ?? null) !== this.videoSrc) {
-      this.disposeVideo()
+      this.disposeClip()
       this.videoSrc = opts.video ?? null
     }
     el.classList.add('is-revealed')
@@ -493,7 +536,7 @@ export class DomPlane {
     const u = this.u
     gsap.killTweensOf([u.u_reveal, u.u_zoom, u.u_alpha, u.u_hasTex])
     if (this.flight) gsap.killTweensOf(this.flight)
-    this.disposeVideo()
+    this.disposeClip()
     this.core.scene.remove(this.mesh)
     this.mesh.material.dispose() // geometry is shared, textures are ref-counted
     this.textures.release(this.src)
