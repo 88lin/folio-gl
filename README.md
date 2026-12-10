@@ -1,144 +1,97 @@
-# folio-gl v3 — Light Studies
+# folio-gl v4 — Afterlight
 
-一个用 Nuxt 4 + Three.js + GSAP 做的"DOM 镜像 WebGL"作品集网站。HTML 负责排版、点击和 SEO，图片和动效都画在一张全屏 WebGL 画布上。
+一个基于 Nuxt 4 + Three.js + GSAP 的 WebGL 作品集网站，可以直接部署到 Vercel。
+页面结构由 HTML 负责（利于 SEO 和无障碍），所有图片和动效都画在一张全屏 WebGL 画布上。
 
-v3 是一次重构：**功能少一点，但每个都要稳**。v2 的问题出在一次堆了太多效果，这一版删掉了所有没法保证稳定的部分。
+## 设计理念：Afterlight（余光）
 
----
+> 一间黑屋子，作品是唯一的光源，界面只轻声说话。
 
-## 设计理念：Light Studies（光的研究）
+- **纯黑底 `#000`**，暖白文字，正文、标签、标题之外几乎没有装饰。
+- **一套流体字号**：`1rem` 在 1440px 宽的屏幕上等于 10px，手机上以 390px 为基准。字号、间距、圆角都跟着窗口等比缩放，构图在任何屏幕上都保持同样的比例。每级字号都设了像素下限，再小的屏幕也看得清。
+- **字号只有 7 级**：标签 10、正文 14、卡片标题 18、正文大字 20、引言 28、列表大字 56、展示标题 96（单位为设计像素）。
+- **作品图**：统一的暗色影棚静物系列。每个项目一种材质、一种主色（琥珀玻璃、蓝光石盘、祖母绿丝绸、木与光、潮水、陶土、黄铜、水晶）。项目的主色会从背后轻轻照亮页面。
+- **动效参数**参考了 jesperlandberg.com 经过人工调校的手感：每帧追 10% 的平滑滚动、滚轮 ×1.25、单格滚轮翻倍后分几帧送入、拖拽 ×1.5、快速松手时 ×12 惯性、转场 0.7s / 1.25s。
 
-- **黑屋子，一盏灯**。底色 `#070707`，文字是暖白 `#f2f1ec`。全站只有一个强调色余烬橙 `#ff5a1f`，只用在名字前的小圆点、当前导航和可预约状态这几处。
-- **颜色只来自作品**。8 个项目的封面是同一套"光的研究"：黑底上一道细光，可能是地平线、日食光环、光线或轨道。每个项目只有一个色相，构图统一。首页背景会被正中间那张卡片的颜色轻轻照亮，滚动时颜色跟着平滑过渡。
-- **四级字号，不多不少**：
-  | 名称 | 大小 | 用途 |
-  |---|---|---|
-  | `label` | 11px 大写 | 导航、标签、元信息 |
-  | `body` | 14px | 正文 |
-  | `lead` | 18–24px | 引言、邮箱 |
-  | `display` | 44–136px | 页面标题、作品列表 |
-- **界面让位于图片**。首页只有页头（名字加 3 个导航）、居中的卡片轨道，和底部一行小字（提示、进度、序号）。卡片标题在卡片内左下角，卡片向深处倾斜时，标题按同样的透视跟着走。
-- **只用一条动效曲线**：`cubic-bezier(0.16, 1, 0.3, 1)`，也就是 GSAP 的 `expo.out`。
+## 功能
 
-## 功能清单
-
-| 功能 | 说明 | 兜底 |
-|---|---|---|
-| 开场加载 | 预加载首屏图片，计数 000→100 后淡出 | 组件内最多等 4 秒；CSS 动画 4.5 秒强制隐藏；`<head>` 内联脚本 4.5 秒强制显示内容；WebGL 5 秒强制开始显现 |
-| 首页卡片轨道 | 支持滚轮、拖拽、惯性、键盘（方向键、PageUp/PageDown、Home/End、空格）和 Tab 焦点跟随 | 拖拽结束时的那次点击会被吞掉，不会误打开项目 |
-| 卡片着色器 | 速度弯曲、轻微 RGB 分离、边缘向深处倾斜、框内视差；悬停时放大、内部轻微流动，其他卡片变暗 | 开启"减少动态效果"时关闭弯曲、分离和流动 |
-| 背景光 | 正中卡片的颜色从卡片后面透出来 | 一张不透明的全屏底板，用 dither 防止色带 |
-| 光标轨迹 | 鼠标划过时画面像布料一样轻微起伏，强度克制 | 触屏、减少动态效果、不支持半精度浮点的显卡上关闭 |
-| 黑洞转场 | 普通导航时，黑洞从光标处打开，换页后收拢 | 每一步都有超时；导航失败或取消时立即恢复页面 |
-| 卡片飞成头图 | 点击首页卡片或"下一个项目"，图片直接飞成详情页头图 | 导航失败时卡片放回原处；3 秒内没被接管就淡出；浏览器前进后退走黑洞转场 |
-| 滚动位置恢复 | 浏览器后退和前进时回到离开时的位置 | 只在 popstate 之后的 3 秒内生效 |
-| `/work` 列表 | 大字列表，悬停的行之外全部变暗；一张图片跟着光标，按速度轻微倾斜 | 纯 DOM 加 CSS 实现，不依赖 WebGL；触屏不显示 |
-| 项目详情 | 标题、信息、引言、三段正文、两种图集版式（全宽、错位双列）、下一个项目 | 不存在的 slug 会返回 404 页 |
-| About | 宣言、肖像、简介、档期、服务、客户、奖项、邮箱 | — |
-| 自定义光标 | 悬停卡片或列表行时出现带 View / Open / Next 的圆片 | 只在鼠标设备上启用；原生光标只在这些元素上隐藏 |
-| 胶片颗粒 | 一层静态 CSS 噪点 | 不占用 GPU |
-| SEO | 服务端渲染、meta/OG、canonical、JSON-LD、`/sitemap.xml`、`/robots.txt`、`/llms.txt`；任意页面加 `.md` 或带 `Accept: text/markdown` 请求头返回 Markdown | — |
-| 降级 | 触屏设备、没有 WebGL2、软件渲染（`failIfMajorPerformanceCaveat`）的情况下，退回普通 HTML 加原生滚动，布局依然完整 | WebGL 上下文丢失时自动刷新，30 秒内最多一次，不会无限刷新 |
+| 页面 / 功能 | 说明 |
+|---|---|
+| 开场 | 预加载首屏图片，计数 000→100 后淡出；三重兜底，最晚 4.5 秒一定进入页面 |
+| 首页 | 横向卡片轨道：滚轮、拖拽、惯性、键盘。卡片随速度弯曲并做轻微 RGB 分离，靠近边缘时向深处倾斜，框内有视差；悬停时卡片微微前移、图片缓慢流动，其他卡片变暗；卡片边缘有一圈细光 |
+| 背景光 | 屏幕正中那张作品的颜色从卡片后面照亮背景，滚动时平滑切换 |
+| 光标 | 系统光标始终保留；在作品上方时出现 View / Open / Next 圆片 |
+| 光标轨迹 | 鼠标划过时画面像布面下有个球滚过，强度克制 |
+| 转场 | 普通导航走"黑洞"转场；点击卡片时，卡片直接飞成详情页头图。每一步都有超时兜底，不会停在黑屏 |
+| `/work` | 大字号作品列表；悬停时图片跟着光标走，并随移动速度做 3D 倾斜 |
+| 项目详情 | 头图、简介、项目信息、三段正文、全宽和竖图两种图集版式、"下一个项目"入口（点击后同样飞入） |
+| About | 宣言、工作室静物图、简介、档期、服务 / 客户 / 获奖 |
+| 降级 | 触屏设备、没有 WebGL2 或软件渲染时，退回普通 HTML 加原生滚动；系统开了"减少动态效果"时关闭弯曲、轨迹和流动 |
+| SEO | 服务端渲染、meta / OG、canonical、JSON-LD、`/sitemap.xml`、`/robots.txt`、`/llms.txt`；任意页面加 `.md` 返回 Markdown 版本 |
 
 ## 目录结构
 
 ```
 app/
-├── gl/                      WebGL 层（纯 TS，不依赖 Vue）
-│   ├── index.ts             GL 单例与每帧顺序：探测 → 滚动 → 页面回调 → 平面 → 背景 → 轨迹 → 渲染 → 后处理
-│   ├── config.ts            ← 所有可调参数
-│   ├── Core.ts              渲染器、透视相机（z=0 处 1 单位 = 1px）、离屏渲染目标、resize
-│   ├── Scroll.ts            自定义滚动（滚轮、拖拽、惯性、键盘、焦点、位置恢复）
-│   ├── DomPlane.ts          DOM 元素与网格同步、显现、悬停、飞行、标题透视投影
-│   ├── Planes.ts            平面注册表、悬停高亮、卡片交接与取消
-│   ├── Backdrop.ts          背景光
-│   ├── Trail.ts / Post.ts   光标轨迹 / 最终后处理
-│   ├── Transition.ts        黑洞转场
-│   ├── Pointer.ts textures.ts utils.ts FullscreenPass.ts
-│   └── shaders/             card.vert/frag, backdrop.frag, trail.frag, post.frag, quad.vert, chunks.ts
-├── plugins/gl.client.ts     只在客户端启动 WebGL，挂路由转场和全部兜底
-├── composables/             useSite（站点信息与 SEO）、useProjects、useGl（useGl/useGlPlane/useGlScroll/useGlFrame/useBackdrop）
-├── components/              TheLoader TheCursor SiteHeader SiteFooter RailCard GlImage NextProject
-├── pages/                   index（轨道）、work（列表）、about、projects/[slug]
-└── assets/css/main.css      设计令牌与全部手写样式
-server/                      内容（data/projects.ts）、/api/projects、Markdown、sitemap、robots、llms.txt
-shared/                      types.ts、about.ts（About 页文案）
-public/                      images/（8 个项目，每个封面加 3 张图集，外加肖像）、og.jpg、favicon.svg
+├── gl/                       WebGL 层（纯 TypeScript，不依赖 Vue）
+│   ├── config.ts             ★ 所有动效参数都在这里
+│   ├── index.ts              每帧顺序：指针 → 滚动 → 页面回调 → 平面 → 背景光 → 轨迹 → 渲染 → 后处理
+│   ├── Scroll.ts             自定义滚动（滚轮 / 拖拽 / 键盘 / 焦点）
+│   ├── DomPlane.ts           DOM 元素 ↔ WebGL 平面（显现、悬停、飞行、标题投影）
+│   ├── Planes.ts             平面注册表 + 卡片飞行交接
+│   ├── Backdrop.ts / Trail.ts / Post.ts / Transition.ts
+│   └── shaders/              card / post / trail / backdrop 着色器
+├── assets/css/main.css       ★ 设计系统（颜色、字号、间距、各页面版式）
+├── components/               页头、页脚、首页卡片、WebGL 图片、下一个项目、光标、开场
+├── composables/              useGl* / useSite / useProjects
+├── pages/                    index（首页）· work（列表）· projects/[slug]（详情）· about
+└── plugins/gl.client.ts      只在浏览器里启动 WebGL，挂路由转场
+server/
+├── data/projects.ts          ★ 项目内容（标题、文案、颜色、图片）
+├── utils/                    内容读取（可选 DatoCMS）、Markdown、URL
+└── routes/ · middleware/     sitemap、robots、llms.txt、.md 版本
+shared/about.ts               ★ About 页内容
+public/images/<slug>/         cover.webp（1800×1232）· 01.webp（1920×1097）· 02.webp（1100×1336）
 ```
 
-## 改内容
+## 换成你自己的内容
 
-- **作品**：`server/data/projects.ts`。图片放在 `public/images/<slug>/`，宽高要和实际文件一致。
-- **About**：`shared/about.ts`。
-- **名字、邮箱、社交链接**：`nuxt.config.ts` 里的 `runtimeConfig.public.site`。
-- **接入 DatoCMS（可选）**：设置环境变量 `NUXT_DATO_TOKEN`，字段说明见 `server/utils/cms.ts`。
+1. **名字、邮箱、社交链接**：改 `nuxt.config.ts` 里的 `runtimeConfig.public.site`。
+2. **项目**：改 `server/data/projects.ts`。图片放到 `public/images/<slug>/`，尺寸不必完全一样，但要把真实的宽高写进去。
+3. **About**：改 `shared/about.ts`。
+4. **颜色和字号**：改 `app/assets/css/main.css` 顶部的变量。背景色要和 `app/gl/config.ts` 里的 `colors.bg` 保持一致。
 
 ## 可调参数（`app/gl/config.ts`）
 
-| 效果 | 参数 |
+| 想调的 | 参数 |
 |---|---|
-| 滚动手感 | `scroll.lerp`（越大越跟手）、`scroll.drag`、`scroll.flick` |
-| 弯曲 / 倾斜 | `card.bend`、`card.lean` |
-| 悬停 | `card.hoverLift`、`card.hoverZoom`、`card.flow`、`card.dim` |
-| RGB 分离 | `card.rgbShift` |
-| 背景光 | `backdrop.strength`、`backdrop.follow` |
-| 光标轨迹 | `trail.radius`、`trail.decay`、`trail.maxAmp`、`trail.warp`、`trail.shade` |
-| 黑洞 | `hole.*`（`cover` / `reveal` 是时长） |
-| 飞行 | `flight.duration`、`flight.ease` |
-| 兜底时长 | `failsafe.*` |
+| 滚动的跟手程度 | `scroll.ease`（越大越跟手，0.06–0.16） |
+| 滚轮和拖拽速度 | `scroll.wheel`、`scroll.drag`、`scroll.flick` |
+| 卡片弯曲和边缘倾斜 | `card.bend`、`card.lean` |
+| 悬停效果 | `card.hoverLift`、`card.hoverZoom`、`card.flow`、`card.dim` |
+| 卡片边缘细光 | `card.edge`（0 关闭） |
+| 光标轨迹 | `trail.warp`、`trail.shade`、`trail.radius` |
+| 转场 | `hole.*`（`cover` / `reveal` 是时长） |
+| 背景光 | `backdrop.strength` |
 
-颜色和尺寸在 `app/assets/css/main.css` 顶部，改的时候和 `config.ts` 的 `colors.bg` 保持一致。
+## 重新部署（不需要在电脑上装任何东西）
 
----
+v4 的代码文件和 v3 一一对应，**不需要删除任何文件**，直接覆盖上传即可。（v3 里每个项目的 `03.webp` 在 v4 已经不用了，留在仓库里不影响网站，想清理的话也可以在 GitHub 上删掉。）
 
-## 上传和重新部署（不用在本机运行）
+1. 解压 `folio-gl.zip`。
+2. 打开你在 GitHub 上的仓库页面，点 **Add file → Upload files**。
+3. 把解压后 `folio-gl` 文件夹**里面的所有内容**（`app`、`server`、`public`、`shared`、`package.json` 等）一起拖进去。同名文件会被覆盖。
+4. 点 **Commit changes**。Vercel 会自动开始重新部署，一两分钟后刷新网址就是新版本。
 
-工程一共 93 个文件，少于 GitHub 网页单次上传 100 个文件的上限，可以一次传完。
+如果 Vercel 构建失败：打开 Vercel 项目 → **Deployments** → 失败的那一次 → **Building** 日志，把内容复制出来就能定位问题。
 
-### 推荐做法：新建仓库，重新导入 Vercel
+## 本地开发（可选）
 
-v2 仓库里有一些 v3 已经删除的文件。Nuxt 会自动导入 `components/`、`composables/`、`pages/` 里的所有文件，旧文件留着会和新代码**重名冲突**，可能导致构建失败或功能出错。所以最稳的做法是用一个干净的仓库：
+```bash
+npm install
+npm run dev   # http://localhost:3000
+```
 
-1. 打开 GitHub，进入旧仓库 → **Settings** → 页面最底部 **Delete this repository**，删掉旧仓库。也可以不删，直接新建一个名字不同的仓库。
-2. 点右上角 **+** → **New repository**，起个名字（可以和原来一样），不要勾选 README，点 **Create repository**。
-3. 在新仓库页面点 **uploading an existing file**，把解压后 `folio-gl` 文件夹**里面的所有内容**一次拖进去。注意 `.gitignore` 这类点开头的文件也要带上，然后点 **Commit changes**。
-4. 打开 Vercel：
-   - 如果删了旧仓库：旧的 Vercel 项目会失去连接。进入该项目 → **Settings** → 底部 **Delete Project**，然后 **Add New… → Project**，导入新仓库，直接点 **Deploy**，构建设置不用改。
-   - 如果新仓库名字不同：直接 **Add New… → Project** 导入，最后再删掉旧项目。
-5. 想继续用 `folio-gl.vercel.app` 这个域名：先删掉旧项目，新项目也命名为 `folio-gl`，或者在新项目 **Settings → Domains** 里添加这个域名。
+## 可选：DatoCMS
 
-### 备选做法：在旧仓库里手动删除旧文件
-
-如果不想换仓库，先在 GitHub 网页上逐个打开下面这些文件，点右上角 **⋯ → Delete file**，然后再上传 v3 覆盖其余文件：
-
-- `app/components/LocalTime.vue`
-- `app/components/Magnetic.vue`
-- `app/components/ProjectBlocks.vue`
-- `app/components/ProjectCard.vue`
-- `app/components/Reveal.vue`
-- `app/components/RevealText.vue`
-- `app/composables/useGlFrame.ts`
-- `app/composables/useGlPlane.ts`
-- `app/composables/useGlScroll.ts`
-- `app/composables/useInView.ts`
-- `app/composables/useIntro.ts`
-- `app/composables/useMagnetic.ts`
-- `app/gl/FloatingImage.ts`
-- `app/gl/shaders/float.frag`
-- `app/gl/shaders/float.vert`
-- `public/images/about/studio.webp`
-- `public/images/atelier-mori/04.webp`
-- `public/images/ember-ash/04.webp`
-- `public/images/halcyon-records/04.webp`
-- `public/images/lumen-atlas/04.webp`
-- `public/images/nordvik-type/04.webp`
-- `public/images/parallel-bloom/04.webp`
-- `public/images/signal-noise/04.webp`
-- `public/images/tidewater/04.webp`
-- `server/api/projects/[slug].get.ts`
-
-另外，如果旧仓库里有 `app/pages/.metadata/` 文件夹，也一起删掉。
-
-### 构建报错时
-
-在 Vercel → Deployments → 失败的那一条 → **Building** 里，把完整日志复制出来。
+把只读 token 设置为环境变量 `NUXT_DATO_TOKEN`，内容就会改从 DatoCMS 读取，字段说明见 `server/utils/cms.ts`。不设置时使用 `server/data/projects.ts`。

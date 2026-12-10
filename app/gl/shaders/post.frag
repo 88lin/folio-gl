@@ -69,7 +69,7 @@ void main() {
     float inside = 1.0 - smoothstep(R - 0.003, R + 0.003, r);
     float dr = (r - R) / 0.012; // squared by hand: pow() is undefined for a negative base
     float rim = exp(-dr * dr) * sin(PI * u_p);
-    col = mix(col, vec3(0.027), inside) + rim * u_rim;
+    col = mix(col, vec3(0.0), inside) + rim * u_rim;
   } else {
     col = texture2D(u_scene, uv).rgb;
   }

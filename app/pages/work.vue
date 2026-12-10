@@ -15,7 +15,11 @@ usePageSeo(() => ({
 }))
 
 // ── cursor preview (mouse only, plain DOM) ──
+// Follows the cursor with a little lag and tilts with its velocity, like a
+// card held by one corner. Numbers after the reference: follow 10, jelly 8,
+// tilt 0.35 rad at ~1500 px/s.
 const preview = ref<HTMLElement>()
+const frame = ref<HTMLElement>()
 const current = ref(-1)
 const shown = ref(false)
 const ready = ref(false)
@@ -24,11 +28,14 @@ let stop: (() => void) | null = null
 onMounted(() => {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const TILT = 20 // degrees at full speed
+  const NORM = 1500 // px/s
   let x = 0
   let y = 0
   let px = 0
   let py = 0
-  let rot = 0
+  let vx = 0
+  let vy = 0
   let inside = false
   let raf = 0
   let last = performance.now()
@@ -40,6 +47,7 @@ onMounted(() => {
     if (!inside) {
       px = x
       py = y
+      vx = vy = 0
       inside = true
       ready.value = true
     }
@@ -48,15 +56,17 @@ onMounted(() => {
     inside = false
   }
   const loop = (now: number) => {
-    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
+    raf = requestAnimationFrame(loop)
+    const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000))
     last = now
-    const k = still ? 1 : 1 - Math.exp(-dt * 9)
-    const prev = px
+    const k = still ? 1 : 1 - Math.exp(-dt * 10)
+    const ox = px
+    const oy = py
     px += (x - px) * k
     py += (y - py) * k
-    const vx = dt > 0 ? (px - prev) / dt : 0
-    const targetRot = still ? 0 : Math.max(-9, Math.min(9, vx * 0.012))
-    rot += (targetRot - rot) * (1 - Math.exp(-dt * 8))
+    const j = 1 - Math.exp(-dt * 8)
+    vx += ((px - ox) / dt - vx) * j
+    vy += ((py - oy) / dt - vy) * j
 
     let idx = -1
     if (inside) {
@@ -65,8 +75,14 @@ onMounted(() => {
     }
     if (idx >= 0 && idx !== current.value) current.value = idx
     if (shown.value !== idx >= 0) shown.value = idx >= 0
-    if (preview.value) preview.value.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) rotate(${rot.toFixed(2)}deg)`
-    raf = requestAnimationFrame(loop)
+
+    if (preview.value) preview.value.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`
+    if (frame.value) {
+      const ry = still ? 0 : Math.tanh(vx / NORM) * TILT
+      const rx = still ? 0 : -Math.tanh(vy / NORM) * TILT
+      frame.value.style.setProperty('--ry', `${ry.toFixed(2)}deg`)
+      frame.value.style.setProperty('--rx', `${rx.toFixed(2)}deg`)
+    }
   }
 
   window.addEventListener('pointermove', onMove, { passive: true })
@@ -86,28 +102,25 @@ onBeforeUnmount(() => stop?.())
 <template>
   <main data-page>
     <div ref="content" class="will-change-transform">
-      <section class="gutter pt-[calc(var(--header-h)+3rem)] md:pt-[calc(var(--header-h)+5rem)]">
-        <div class="rise label flex items-end justify-between text-mute" style="--d: 0.05s">
+      <section class="page-top gutter">
+        <div class="rise bar-row t-label" style="--d: 0.05s">
           <h1>Index</h1>
-          <span class="tabular-nums">{{ pad(list.length) }} projects</span>
+          <span class="num">{{ pad(list.length) }} projects, 2024 — 2026</span>
         </div>
 
-        <ul class="work-list mt-6 border-t border-line">
-          <li v-for="(p, i) in list" :key="p.slug" class="work-row border-b border-line" :data-row="i">
+        <ul class="index__list">
+          <li v-for="(p, i) in list" :key="p.slug" class="index__row" :data-row="i">
             <!-- the entrance lives on the link, so the row's own opacity stays free for the hover dim -->
             <NuxtLink
               :to="`/projects/${p.slug}`"
-              class="rise grid grid-cols-12 items-baseline gap-x-4 gap-y-2 py-5 md:py-6"
+              class="index__link rise"
               :style="{ '--d': `${(0.1 + Math.min(i, 8) * 0.05).toFixed(2)}s` }"
               data-cursor="Open"
             >
-              <span class="label col-span-2 tabular-nums text-mute md:col-span-1">{{ pad(i + 1) }}</span>
-              <span class="col-span-10 min-w-0 md:col-span-8">
-                <span class="work-title text-display tracking-[-0.045em]">{{ p.title }}</span>
-              </span>
-              <span class="label col-span-10 col-start-3 text-mute md:col-span-3 md:col-start-auto md:text-right">
-                {{ p.client }} <span class="text-faint">· {{ p.year }}</span>
-              </span>
+              <span class="index__num t-label num">{{ pad(i + 1) }}</span>
+              <span class="index__title-wrap"><span class="index__title">{{ p.title }}</span></span>
+              <span class="index__meta">{{ p.client }}</span>
+              <span class="index__year t-label num">{{ p.year }}</span>
             </NuxtLink>
           </li>
         </ul>
@@ -117,7 +130,7 @@ onBeforeUnmount(() => stop?.())
     </div>
 
     <div ref="preview" class="preview" :class="{ 'is-on': shown, 'is-ready': ready }" aria-hidden="true">
-      <div class="preview__inner">
+      <div ref="frame" class="preview__frame">
         <img
           v-for="(p, i) in list"
           :key="p.slug"

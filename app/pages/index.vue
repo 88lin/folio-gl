@@ -79,7 +79,7 @@ async function open(p: Project, el: HTMLElement, label: HTMLElement | null) {
     <h1 class="sr-only">{{ site.name }} — {{ site.role }}. {{ site.tagline }}</h1>
 
     <div class="rail">
-      <div ref="track" class="rail-track will-change-transform">
+      <div ref="track" class="rail__track will-change-transform">
         <RailCard
           v-for="(p, i) in list"
           :key="p.slug"
@@ -90,14 +90,14 @@ async function open(p: Project, el: HTMLElement, label: HTMLElement | null) {
       </div>
     </div>
 
-    <div class="home-hud label" aria-hidden="true">
-      <span class="rise text-mute" style="--d: 0.5s">Scroll or drag</span>
-      <span class="rise hud-bar" style="--d: 0.6s"><span ref="bar" /></span>
-      <span class="rise justify-self-end tabular-nums" style="--d: 0.7s">
-        <span class="text-paper">{{ pad(active + 1) }}</span><span class="text-mute"> / {{ pad(list.length) }}</span>
+    <div class="hud t-label" aria-hidden="true">
+      <span class="rise mute" style="--d: 0.6s">Scroll or drag</span>
+      <span class="rise hud__bar" style="--d: 0.7s"><span ref="bar" /></span>
+      <span class="rise num" style="--d: 0.8s; justify-self: end">
+        <span>{{ pad(active + 1) }}</span><span class="mute"> / {{ pad(list.length) }}</span>
       </span>
     </div>
 
-    <SiteFooter class="home-footer" />
+    <SiteFooter class="home__footer" />
   </main>
 </template>

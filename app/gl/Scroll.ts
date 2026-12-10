@@ -1,5 +1,5 @@
 import { GL_CONFIG } from './config'
-import { clamp, damp } from './utils'
+import { clamp } from './utils'
 
 export type ScrollAxis = 'x' | 'y' | 'auto'
 
@@ -16,6 +16,13 @@ const C = GL_CONFIG.scroll
  * Custom scroller. The page never scrolls natively: we keep a `target`, ease
  * `current` toward it and write a transform on the attached element. The DOM
  * moves (so hit-testing stays correct) and the GL planes follow the DOM.
+ *
+ * Input model (after the reference site):
+ *  - wheel/trackpad deltas × C.wheel go straight to the target;
+ *  - a lone mouse-wheel notch is doubled and fed in over a few frames, so a
+ *    clicky wheel glides instead of stepping;
+ *  - drag pushes the target by the pointer delta × C.drag, and a quick release
+ *    adds the last delta × C.flick.
  */
 export class Scroll {
   target = 0
@@ -37,22 +44,29 @@ export class Scroll {
   private ro: ResizeObserver | null = null
   private written = ''
 
-  private down = false
-  private dragged = false
+  // wheel
+  private boost = 0
+  private lastWheel = -Infinity
+  private streamAt = -Infinity
+
+  // drag
+  private pressed = false
+  private dragging = false
+  private swallowClick = false
   private pointerId = -1
-  private start = 0
-  private startTarget = 0
+  private startX = 0
+  private startY = 0
   private last = 0
-  private lastTime = 0
-  private flick = 0
+  private lastDelta = 0
+  private lastMoveAt = 0
 
   constructor() {
     window.addEventListener('wheel', this.onWheel, { passive: false })
     window.addEventListener('pointerdown', this.onDown)
-    window.addEventListener('pointermove', this.onMove)
+    window.addEventListener('pointermove', this.onMove, { passive: false })
     window.addEventListener('pointerup', this.onUp)
-    window.addEventListener('pointercancel', this.onUp)
-    window.addEventListener('blur', this.onUp)
+    window.addEventListener('pointercancel', this.onCancel)
+    window.addEventListener('blur', this.onCancel)
     window.addEventListener('click', this.onClick, true) // capture: swallow the click that ends a drag
     window.addEventListener('keydown', this.onKey)
     window.addEventListener('focusin', this.onFocus)
@@ -68,10 +82,10 @@ export class Scroll {
     this.el = el
     this.mode = opts.axis ?? 'auto'
     this.key = opts.key ?? ''
-    this.target = this.current = this.velocity = 0
+    this.target = this.current = this.velocity = this.boost = 0
     this.written = ''
     this.enabled = true
-    this.down = false
+    this.endDrag()
     this.ro = new ResizeObserver(() => this.measure())
     this.ro.observe(el)
     this.measure()
@@ -93,8 +107,9 @@ export class Scroll {
     this.ro = null
     this.el = null
     this.max = 0
+    this.boost = 0
     this.pending = null
-    this.down = false
+    this.endDrag()
   }
 
   measure() {
@@ -105,7 +120,7 @@ export class Scroll {
 
     if (axis !== this.axis) {
       this.axis = axis
-      this.target = this.current = 0
+      this.target = this.current = this.boost = 0
       el.style.transform = ''
       this.written = ''
     }
@@ -120,7 +135,7 @@ export class Scroll {
     this.applyPending()
   }
 
-  /** Layout can still grow right after attach (fonts) — keep trying the restore for a moment. */
+  /** Layout can still grow right after attach (fonts, images) — keep trying the restore for a moment. */
   private applyPending() {
     if (this.pending === null) return
     if (performance.now() > this.pendingUntil) {
@@ -133,17 +148,38 @@ export class Scroll {
 
   to(value: number, immediate = false) {
     this.pending = null
+    this.boost = 0
     this.target = clamp(value, 0, this.max)
     if (immediate) this.current = this.target
   }
 
+  private push(delta: number) {
+    this.pending = null
+    this.target = clamp(this.target + delta, 0, this.max)
+  }
+
   update(dt: number) {
+    const frames = Math.min(dt * 60, 4)
+
+    // a lone wheel notch, fed in over a few frames
+    if (this.boost !== 0) {
+      const b = this.boost * (1 - Math.pow(1 - C.notchEase, frames))
+      this.boost -= b
+      if (Math.abs(this.boost) < 0.05) {
+        this.push(b + this.boost)
+        this.boost = 0
+      } else {
+        this.push(b)
+      }
+    }
+
     const prev = this.current
-    this.current = damp(this.current, this.target, C.lerp, dt)
+    this.current += (this.target - this.current) * (1 - Math.pow(1 - C.ease, frames))
     if (Math.abs(this.current - this.target) < 0.05) this.current = this.target
 
     const v = dt > 0 ? (this.current - prev) / dt : 0 // px/s
-    this.velocity = damp(this.velocity, clamp(v / C.velocityScale, -1, 1), 10, dt)
+    const k = 1 - Math.exp(-10 * dt)
+    this.velocity += (clamp(v / C.velocityScale, -1, 1) - this.velocity) * k
     if (Math.abs(this.velocity) < 1e-4) this.velocity = 0
 
     if (this.el) {
@@ -161,71 +197,110 @@ export class Scroll {
     return this.enabled && this.el !== null
   }
 
+  // ── wheel ──────────────────────────────────────────────────────────
+
+  private onWheel = (e: WheelEvent) => {
+    if (!this.live) return
+    if (e.ctrlKey) return // pinch-zoom gesture: leave it to the browser
+    e.preventDefault()
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1
+    const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    const d = raw * unit
+
+    const gap = e.timeStamp - this.lastWheel
+    if (gap < C.streamGap) this.streamAt = e.timeStamp
+    const notch = Math.abs(d) >= C.notchMin && gap >= C.streamGap && e.timeStamp - this.streamAt >= C.streamHold
+    this.lastWheel = e.timeStamp
+
+    if (notch) this.boost += d * C.wheel * C.notch
+    else this.push(d * C.wheel)
+  }
+
+  // ── drag ───────────────────────────────────────────────────────────
+
   private pos(e: PointerEvent) {
     return this.axis === 'x' ? e.clientX : e.clientY
   }
 
-  private onWheel = (e: WheelEvent) => {
-    if (!this.live) return
-    if (e.ctrlKey) return // pinch-zoom gesture
-    e.preventDefault()
-    this.pending = null
-    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1
-    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
-    this.target = clamp(this.target + d * k * C.wheel, 0, this.max)
-  }
-
   private onDown = (e: PointerEvent) => {
+    this.swallowClick = false
     if (!this.live || e.button !== 0) return
     // Mouse-drag only on horizontal rails; on vertical pages a mouse selects text instead.
     if (this.axis === 'y' && e.pointerType === 'mouse') return
-    this.down = true
-    this.dragged = false
-    this.pending = null
+    this.pressed = true
+    this.dragging = false
     this.pointerId = e.pointerId
-    this.start = this.last = this.pos(e)
-    this.startTarget = this.target
-    this.lastTime = performance.now()
-    this.flick = 0
+    this.startX = e.clientX
+    this.startY = e.clientY
+    this.last = this.pos(e)
+    this.lastDelta = 0
+    this.lastMoveAt = e.timeStamp
   }
 
   private onMove = (e: PointerEvent) => {
-    if (!this.down || e.pointerId !== this.pointerId) return
+    if (!this.pressed || e.pointerId !== this.pointerId) return
+    if (!this.live) {
+      this.endDrag()
+      return
+    }
+    if (!this.dragging) {
+      const dx = Math.abs(e.clientX - this.startX)
+      const dy = Math.abs(e.clientY - this.startY)
+      const along = this.axis === 'x' ? dx : dy
+      const across = this.axis === 'x' ? dy : dx
+      if (along <= C.dragSlop || along <= across) return
+      this.dragging = true
+      this.boost = 0
+      this.last = this.pos(e)
+      document.documentElement.classList.add('is-grabbing')
+    }
+    e.preventDefault()
     const p = this.pos(e)
-    const d = this.start - p
-    if (Math.abs(d) > C.clickSlop) this.dragged = true
-    this.target = clamp(this.startTarget + d * C.drag, 0, this.max)
-
-    const now = performance.now()
-    this.flick = (this.last - p) / Math.max(1, now - this.lastTime) // px/ms
+    this.lastDelta = (this.last - p) * C.drag
+    this.lastMoveAt = e.timeStamp
     this.last = p
-    this.lastTime = now
+    if (this.lastDelta) this.push(this.lastDelta)
   }
 
-  private onUp = () => {
-    if (!this.down) return
-    this.down = false
-    if (performance.now() - this.lastTime < 80) {
-      this.target = clamp(this.target + this.flick * C.flick * C.drag, 0, this.max)
+  private onUp = (e: PointerEvent) => {
+    if (!this.pressed || e.pointerId !== this.pointerId) return
+    if (this.dragging) {
+      this.swallowClick = true // the click that ends this drag must not open a card
+      if (this.lastDelta && e.timeStamp - this.lastMoveAt < C.flickWindow) this.push(this.lastDelta * C.flick)
+      // a drag that ended outside any element produces no click — don't eat the next real one
+      window.setTimeout(() => { this.swallowClick = false }, 80)
     }
-    // a drag that ended outside any element produces no click — don't eat the next real one
-    if (this.dragged) window.setTimeout(() => { this.dragged = false }, 60)
+    this.endDrag()
+  }
+
+  private onCancel = () => {
+    this.endDrag()
+  }
+
+  private endDrag() {
+    this.pressed = false
+    this.dragging = false
+    this.lastDelta = 0
+    this.pointerId = -1
+    document.documentElement.classList.remove('is-grabbing')
   }
 
   private onClick = (e: MouseEvent) => {
-    if (!this.dragged) return
-    this.dragged = false
+    if (!this.swallowClick) return
+    this.swallowClick = false
     e.preventDefault()
     e.stopPropagation()
   }
+
+  // ── keyboard ───────────────────────────────────────────────────────
 
   private onKey = (e: KeyboardEvent) => {
     if (!this.live || e.metaKey || e.ctrlKey || e.altKey) return
     const t = e.target as HTMLElement | null
     if (t?.closest?.('input, textarea, select, [contenteditable]')) return
-    const page = this.axis === 'x' ? window.innerWidth * 0.8 : window.innerHeight * 0.85
+    const page = (this.axis === 'x' ? window.innerWidth : window.innerHeight) * C.page
     const steps: Record<string, number> = {
-      ArrowRight: 160, ArrowDown: 160, ArrowLeft: -160, ArrowUp: -160,
+      ArrowRight: C.arrow, ArrowDown: C.arrow, ArrowLeft: -C.arrow, ArrowUp: -C.arrow,
       PageDown: page, PageUp: -page, ' ': e.shiftKey ? -page : page,
     }
     if (e.key === 'Home') { e.preventDefault(); this.to(0); return }
@@ -234,7 +309,7 @@ export class Scroll {
     if (step === undefined) return
     if (e.key === ' ' && t?.closest?.('a, button')) return
     e.preventDefault()
-    this.to(this.target + step)
+    this.push(step)
   }
 
   /** Keyboard focus: bring the focused element into view and undo any native scroll. */

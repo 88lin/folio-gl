@@ -85,8 +85,8 @@ onMounted(async () => {
 
 <template>
   <div v-if="!gone" class="loader" :class="{ 'is-out': out }" aria-hidden="true">
-    <span class="label text-mute"><span class="text-paper">{{ site.name }}</span> — {{ site.role }}</span>
-    <span class="text-lead tabular-nums tracking-tight">{{ label }}</span>
+    <span class="t-label"><span>{{ site.name }}</span> <span class="mute">— {{ site.role }}</span></span>
+    <span class="loader__count">{{ label }}</span>
     <span class="loader__bar"><span :style="{ transform: `scaleX(${count / 100})` }" /></span>
   </div>
 </template>

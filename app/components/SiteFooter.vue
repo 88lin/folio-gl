@@ -9,21 +9,17 @@ function top() {
 </script>
 
 <template>
-  <footer class="gutter mt-32 pb-8 md:mt-48">
-    <div class="grid gap-10 border-t border-line pt-8 md:grid-cols-12">
-      <div class="md:col-span-6">
-        <p class="label text-mute">Get in touch</p>
-        <a :href="`mailto:${site.email}`" class="link-line mt-3 inline-block text-lead tracking-tight">{{ site.email }}</a>
-      </div>
-      <ul class="label flex flex-wrap gap-x-6 gap-y-2 text-mute md:col-span-4 md:pt-7">
+  <footer class="ftr gutter">
+    <p class="t-label mute">Have a project in mind?</p>
+    <a :href="`mailto:${site.email}`" class="ftr__mail link-line">{{ site.email }}</a>
+    <div class="ftr__bottom t-label">
+      <ul class="ftr__social">
         <li v-for="s in site.socials" :key="s.label">
-          <a :href="s.url" target="_blank" rel="noopener" class="transition-colors hover:text-paper">{{ s.label }}</a>
+          <a :href="s.url" target="_blank" rel="noopener" class="link-fade">{{ s.label }}</a>
         </li>
       </ul>
-      <div class="label flex items-end justify-between text-mute md:col-span-2 md:flex-col md:items-end md:pt-7">
-        <button type="button" class="transition-colors hover:text-paper" @click="top">Back to top ↑</button>
-        <span class="text-faint">© {{ site.year }} {{ site.name }}</span>
-      </div>
+      <span>© {{ site.year }} {{ site.name }} — {{ site.location }}</span>
+      <button type="button" class="link-fade" @click="top">Back to top</button>
     </div>
   </footer>
 </template>

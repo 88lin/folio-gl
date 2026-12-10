@@ -121,6 +121,7 @@ export class DomPlane {
       u_parallax: { value: new THREE.Vector2() },
       u_dim: { value: 0 },
       u_dimK: { value: C.dim },
+      u_edge: { value: C.edge },
       u_bg: { value: color(GL_CONFIG.colors.bg) },
     }
 

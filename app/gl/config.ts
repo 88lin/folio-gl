@@ -1,70 +1,83 @@
 /**
  * Every tunable number of the WebGL layer lives here.
  * Colours mirror the CSS tokens in app/assets/css/main.css — change both together.
+ *
+ * The scroll numbers follow the reference site's hand-tuned feel
+ * (jesperlandberg.com): a 0.1-per-frame lerp, wheel × 1.25, single mouse-wheel
+ * notches doubled and eased in, drag × 1.5 with a ×12 flick on release.
  */
 export const GL_CONFIG = {
   colors: {
-    bg: '#070707',
+    bg: '#000000',
   },
 
   /** Device-pixel-ratio cap — the biggest single performance lever. */
   dpr: 1.75,
-  /** Below this width (px) the rail turns vertical. */
-  smallBreakpoint: 768,
+  /** Below this width (px) the rail turns vertical. Matches the CSS breakpoint. */
+  smallBreakpoint: 650,
 
   scroll: {
-    lerp: 7,             // how fast `current` chases `target` (higher = snappier)
-    wheel: 1,            // wheel multiplier
-    drag: 1.6,           // drag multiplier
-    flick: 260,          // ms of momentum added on release
-    clickSlop: 6,        // px — beyond this a pointerup is a drag, not a click
-    velocityScale: 3200, // px/s that maps to |velocity| = 1
+    ease: 0.1,           // share of the remaining distance covered per 60 fps frame
+    wheel: 1.25,         // wheel / trackpad multiplier
+    notch: 2,            // extra multiplier for a lone mouse-wheel notch…
+    notchEase: 0.22,     // …which is fed in over a few frames instead of at once
+    notchMin: 40,        // px — a delta this big, alone, is a notch
+    streamGap: 30,       // ms — events closer than this are a trackpad stream
+    streamHold: 500,     // ms — no notch boost this soon after a stream
+    drag: 1.5,           // drag multiplier
+    flick: 12,           // the last drag delta × this is added on a quick release
+    flickWindow: 100,    // ms — "quick release"
+    dragSlop: 10,        // px along the axis before a press becomes a drag
+    arrow: 100,          // px per arrow key
+    page: 0.9,           // share of the viewport per PageUp / PageDown / Space
+    velocityScale: 3000, // px/s that maps to |velocity| = 1
   },
 
   card: {
-    bend: 120,           // world units of bow at |velocity| = 1
-    lean: 0.085,         // curved-screen depth at the viewport edges (share of width)
-    hoverLift: 22,       // world units towards the camera on hover
-    hoverZoom: 0.045,    // image scale-up inside the frame on hover
-    rgbShift: 0.009,     // uv offset per unit velocity
-    flow: 0.011,         // hover: noise drift inside the image
-    parallax: 0.035,     // image travel inside its frame
-    dim: 0.55,           // how far the other cards sink when one is hovered
+    bend: 110,           // world units of bow at |velocity| = 1
+    lean: 0.08,          // curved-screen depth at the viewport edges (share of width)
+    hoverLift: 18,       // world units towards the camera on hover
+    hoverZoom: 0.035,    // image scale-up inside the frame on hover
+    rgbShift: 0.008,     // uv offset per unit velocity
+    flow: 0.009,         // hover: noise drift inside the image
+    parallax: 0.03,      // image travel inside its frame
+    dim: 0.5,            // how far the other cards sink when one is hovered
+    edge: 0.07,          // hairline on the card's rim — keeps dark pictures from melting into the black
   },
 
   trail: {
     radius: 0.05,        // splat radius, share of viewport width
     decay: 0.94,         // per 60 fps frame
     diffusion: 0.25,     // per 60 fps frame
-    maxAmp: 0.06,
-    warp: 0.02,          // how hard the slope pushes the page
-    shade: 0.16,         // how hard the slope is lit
+    maxAmp: 0.05,
+    warp: 0.018,         // how hard the slope pushes the page
+    shade: 0.12,         // how hard the slope is lit
   },
 
   hole: {
     lens: 0.3,
-    orbit: 1.2,
-    aberr: 0.2,
-    wave: 0.07,
-    rim: 0.3,
-    cover: 0.75,         // s
-    reveal: 1.0,         // s
+    orbit: 1.1,
+    aberr: 0.18,
+    wave: 0.06,
+    rim: 0.22,
+    cover: 0.7,          // s
+    reveal: 1.25,        // s
   },
 
   /** Ambient light behind the rail, tinted by the project in the centre. */
   backdrop: {
-    strength: 0.12,
-    follow: 2.5,         // colour damping
+    strength: 0.13,
+    follow: 2.2,         // colour damping
   },
 
   reveal: {
-    duration: 1.4,
-    zoomFrom: 1.3,
-    stagger: 0.07,
+    duration: 1.6,
+    zoomFrom: 1.25,
+    stagger: 0.08,
   },
 
   flight: {
-    duration: 1.2,
+    duration: 1.25,
     ease: 'expo.inOut',
   },
 

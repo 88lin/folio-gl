@@ -15,7 +15,7 @@ if (!project.value) {
 
 const content = ref<HTMLElement>()
 useGlScroll(content, { axis: 'y', key: route.path })
-useBackdrop(() => project.value?.accent ?? null, 0.7, 1)
+useBackdrop(() => project.value?.accent ?? null, 0.8, 1)
 
 usePageSeo(() => ({
   title: project.value ? `${project.value.title} — ${site.name}` : site.name,
@@ -32,58 +32,66 @@ const facts = computed(() => {
     { label: 'Client', value: p.client },
     { label: 'Role', value: p.role },
     { label: 'Year', value: p.year },
+    { label: 'Services', value: p.services.join(', ') },
   ]
 })
+const sections = computed(() => project.value?.sections ?? [])
+const wide = computed(() => project.value?.gallery[0] ?? null)
+const tall = computed(() => project.value?.gallery[1] ?? null)
 </script>
 
 <template>
-  <main v-if="project" data-page>
+  <main v-if="project" data-page :style="{ '--tone': project.accent }">
     <div ref="content" class="will-change-transform">
-      <section class="gutter pt-[calc(var(--header-h)+3rem)] md:pt-[calc(var(--header-h)+5rem)]">
-        <div class="rise label flex items-center justify-between text-mute" style="--d: 0.05s">
-          <NuxtLink to="/work" class="link-line transition-colors hover:text-paper">← Index</NuxtLink>
-          <span class="tabular-nums">{{ pad(index + 1) }} / {{ pad(list.length) }}</span>
+      <section class="page-top gutter">
+        <div class="rise bar-row t-label" style="--d: 0.05s">
+          <NuxtLink to="/work" class="link-fade">← Index</NuxtLink>
+          <span class="num">{{ pad(index + 1) }} / {{ pad(list.length) }}</span>
         </div>
 
-        <h1 class="rise mt-10 text-display tracking-[-0.045em] md:mt-14" style="--d: 0.12s">{{ project.title }}</h1>
+        <p class="rise detail__sub t-label" style="--d: 0.1s">
+          <span class="dot" aria-hidden="true" /> &nbsp;{{ project.subtitle }}
+        </p>
+        <h1 class="rise detail__title t-display" style="--d: 0.14s">{{ project.title }}</h1>
 
-        <div class="rise mt-8 grid gap-8 md:mt-10 md:grid-cols-12" style="--d: 0.2s">
-          <p class="text-lead text-mute md:col-span-5">{{ project.subtitle }}</p>
-          <dl class="grid grid-cols-3 gap-6 md:col-span-6 md:col-start-7">
+        <div class="rise grid12 detail__intro" style="--d: 0.22s">
+          <p class="detail__excerpt t-lead">{{ project.excerpt }}</p>
+          <dl class="facts">
             <div v-for="f in facts" :key="f.label">
-              <dt class="label text-faint">{{ f.label }}</dt>
-              <dd class="mt-2">{{ f.value }}</dd>
+              <dt class="t-label">{{ f.label }}</dt>
+              <dd>{{ f.value }}</dd>
             </div>
           </dl>
         </div>
 
         <!-- the clicked card flies in and becomes this image -->
-        <GlImage :media="project.cover" adopt eager class="mt-12 rounded-[var(--card-r)] md:mt-16" />
+        <GlImage :media="project.cover" ratio="16 / 9" adopt eager class="detail__hero" />
       </section>
 
-      <section class="gutter mt-24 grid gap-6 md:mt-36 md:grid-cols-12">
-        <p class="text-lead md:col-span-7 md:col-start-5">{{ project.excerpt }}</p>
+      <section v-if="sections[0]" class="section grid12 gutter">
+        <h2 class="story__h t-label">{{ sections[0].heading }}</h2>
+        <p class="story__p t-copy">{{ sections[0].body }}</p>
       </section>
 
-      <template v-for="(s, i) in project.sections" :key="s.heading">
-        <section class="gutter mt-16 grid gap-3 md:mt-24 md:grid-cols-12">
-          <h2 class="label text-mute md:col-span-3 md:col-start-2">{{ s.heading }}</h2>
-          <p class="max-w-[36rem] text-paper/80 md:col-span-5 md:col-start-5">{{ s.body }}</p>
-        </section>
+      <section v-if="wide" class="section gutter">
+        <GlImage :media="wide" class="media-wide" />
+      </section>
 
-        <section v-if="i === 0 && project.gallery[0]" class="gutter mt-16 md:mt-24">
-          <GlImage :media="project.gallery[0]" class="rounded-[var(--card-r)]" />
-        </section>
+      <section v-if="sections[1]" class="section grid12 gutter">
+        <h2 class="story__h t-label">{{ sections[1].heading }}</h2>
+        <p class="story__p t-copy">{{ sections[1].body }}</p>
+      </section>
 
-        <section v-if="i === 1 && project.gallery[1] && project.gallery[2]" class="gutter mt-16 grid gap-3 md:mt-24 md:grid-cols-2">
-          <GlImage :media="project.gallery[1]" class="rounded-[var(--card-r)]" />
-          <GlImage :media="project.gallery[2]" class="rounded-[var(--card-r)] md:mt-32" />
-        </section>
-      </template>
+      <section v-if="tall" class="section grid12 pair gutter">
+        <p class="pair__note t-label">{{ tall.alt }}</p>
+        <div class="pair__media">
+          <GlImage :media="tall" class="media-tall" />
+        </div>
+      </section>
 
-      <section v-if="project.services.length" class="gutter mt-16 grid gap-3 md:mt-24 md:grid-cols-12">
-        <h2 class="label text-mute md:col-span-3 md:col-start-2">Services</h2>
-        <p class="text-paper/80 md:col-span-5 md:col-start-5">{{ project.services.join(' · ') }}</p>
+      <section v-for="s in sections.slice(2)" :key="s.heading" class="section grid12 gutter">
+        <h2 class="story__h t-label">{{ s.heading }}</h2>
+        <p class="story__p t-copy">{{ s.body }}</p>
       </section>
 
       <NextProject v-if="next && next.slug !== project.slug" :project="next" />

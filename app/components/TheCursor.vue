@@ -39,13 +39,13 @@ onMounted(() => {
   }
 
   const tick = (_t: number, deltaMs: number) => {
-    const k = 1 - Math.exp(-(Math.max(deltaMs, 0) / 1000) * 18)
+    const k = 1 - Math.exp(-(Math.max(deltaMs, 0) / 1000) * 14)
     cx += (x - cx) * k
     cy += (y - cy) * k
     if (el.value) el.value.style.transform = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0)`
 
     let label = ''
-    if (inside) {
+    if (inside && !html.classList.contains('is-grabbing')) {
       const hit = document.elementFromPoint(x, y)?.closest?.('[data-cursor]')
       label = hit?.getAttribute('data-cursor') ?? ''
     }

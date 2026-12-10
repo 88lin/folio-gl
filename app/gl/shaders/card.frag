@@ -17,6 +17,7 @@ uniform float u_rgb;       // RGB split per unit velocity
 uniform vec2  u_parallax;  // uv offset of the image inside its frame
 uniform float u_dim;       // 0..1 — another card is hovered
 uniform float u_dimK;
+uniform float u_edge;     // hairline on the rim, added light
 uniform vec3  u_bg;
 
 varying vec2 vUv;
@@ -60,7 +61,12 @@ void main() {
   col = mix(col, vec3(lum) * 0.4, u_dim * u_dimK);
 
   // A faint sheen follows the cursor across the hovered card.
-  col += u_hover * near * 0.035;
+  col += u_hover * near * 0.03;
+
+  // Hairline just inside the rim: the pictures are low-key, and without it a
+  // dark corner melts into the black page and the card loses its shape.
+  float rim = 1.0 - smoothstep(0.0, 0.9, abs(d + 0.9));
+  col += rim * u_edge * (1.0 + u_hover);
 
   gl_FragColor = vec4(col, mask * u_alpha);
 }

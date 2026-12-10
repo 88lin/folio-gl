@@ -25,16 +25,14 @@ async function go(e: MouseEvent) {
 </script>
 
 <template>
-  <section class="gutter mt-32 md:mt-48">
-    <a :href="href" class="group grid items-end gap-8 border-t border-line pt-8 md:grid-cols-12" data-cursor="Next" @click="go">
-      <div class="md:col-span-7">
-        <p class="label text-mute">Next project</p>
-        <h2 class="mt-5 text-display tracking-[-0.045em] transition-transform duration-1000 ease-[var(--ease)] group-hover:translate-x-3">
-          {{ project.title }}
-        </h2>
-      </div>
-      <div class="md:col-span-4 md:col-start-9">
-        <GlImage ref="img" :media="project.cover" :parallax="0" class="rounded-[var(--card-r)]" />
+  <section class="section gutter">
+    <a :href="href" class="next" data-cursor="Next" @click="go">
+      <div class="grid12 next__grid">
+        <div class="next__text">
+          <p class="t-label mute">Next project</p>
+          <h2 class="next__title t-display">{{ project.title }}</h2>
+        </div>
+        <GlImage ref="img" :media="project.cover" :parallax="0" class="next__media" />
       </div>
     </a>
   </section>

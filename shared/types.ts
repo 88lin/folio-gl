@@ -19,10 +19,10 @@ export interface Project {
   role: string
   services: string[]
   excerpt: string
-  /** Hex colour of the project's light — tints the backdrop and small details. */
+  /** Hex colour of the project's light — tints the backdrop and a few small details. */
   accent: string
   cover: Media
-  /** [0] full width, [1] + [2] side by side. */
+  /** [0] wide, full bleed · [1] tall, set beside the text. */
   gallery: Media[]
   sections: Section[]
   live?: string

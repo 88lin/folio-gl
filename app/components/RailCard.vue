@@ -49,9 +49,6 @@ function onClick(e: MouseEvent) {
       :loading="index < 4 ? 'eager' : 'lazy'"
       decoding="async"
     >
-    <span ref="label" class="card__label">
-      <span>{{ project.title }}</span>
-      <small>{{ project.year }}</small>
-    </span>
+    <span ref="label" class="card__label">{{ project.title }}</span>
   </a>
 </template>

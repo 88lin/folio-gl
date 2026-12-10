@@ -7,7 +7,7 @@ import { localProjects } from '../data/projects'
  *  - With a token        → DatoCMS. Create a sortable model "project" with fields:
  *      slug, title, subtitle, year, client, role, excerpt (text), accent (hex string),
  *      services (JSON array), sections (JSON array of { heading, body }), live (string),
- *      cover (single asset), gallery (asset gallery, 3 images)
+ *      cover (single asset), gallery (asset gallery: 1 wide + 1 tall)
  */
 const QUERY = /* GraphQL */ `
   query Projects {
