@@ -35,6 +35,8 @@ export interface PlaneOptions {
   focus?: { x: number; y: number }
   /** Looping clip that plays inside the frame while it is hovered. */
   video?: string
+  /** Zoom in when the plane first scrolls into view (off for an endless rail). */
+  revealOnEnter?: boolean
 }
 
 export interface FrameContext {
@@ -93,6 +95,7 @@ export class DomPlane {
   private videoTex: THREE.VideoTexture | null = null
   private videoReady = false
   private videoQueued = false
+  private revealOnEnter: boolean
 
   constructor(
     private core: Core,
@@ -112,6 +115,7 @@ export class DomPlane {
     this.radius = radiusOf(el)
     this.label = opts.label ?? null
     this.videoSrc = opts.video ?? null
+    this.revealOnEnter = opts.revealOnEnter ?? true
 
     const uniforms: Record<string, THREE.IUniform> = {
       // vertex
@@ -404,7 +408,14 @@ export class DomPlane {
     if (!this.revealed && f.ready && this.el && x < W && x + w > 0 && y < H && y + h > 0) {
       this.revealed = true
       const intro = f.readyAt >= 0 && f.time - f.readyAt < 1
-      this.reveal(intro ? this.delay : 0)
+      if (intro || this.revealOnEnter) {
+        this.reveal(intro ? this.delay : 0)
+      } else {
+        // an endless rail meets the same card again and again — no second entrance
+        u.u_reveal.value = 1
+        u.u_zoom.value = this.baseZoom
+        this.el.classList.add('is-revealed')
+      }
     }
 
     const free = !!this.el && !this.flight

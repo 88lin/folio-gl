@@ -6,6 +6,8 @@ const gl = useGl()
 const { data: projects } = await useProjects()
 
 const list = computed(() => projects.value ?? [])
+/** Three copies of the list: the rail wraps, so there is always a card on both sides. */
+const rail = computed(() => [...list.value, ...list.value, ...list.value])
 const track = ref<HTMLElement>()
 const bar = ref<HTMLElement>()
 const active = ref(0)
@@ -14,29 +16,41 @@ const pad = (n: number) => String(n).padStart(2, '0')
 useGlScroll(track, { axis: 'auto', key: 'home' })
 
 /**
- * Centre the first and last card, and give the scroller one snap point per card so the
- * rail always comes to rest with a project in the middle.
+ * Measure one period of the rail and give the scroller a snap point per card, so it
+ * always comes to rest with a project in the middle — whichever way it was thrown.
  */
+let lastAxis: string | null = null
 function layoutRail() {
   const t = track.value
-  if (!gl || !t) return
+  const n = list.value.length
+  if (!gl || !t || !n) return
   const cards = [...t.children] as HTMLElement[]
-  if (!cards.length) return
+  if (cards.length < n * 2) return
   const horizontal = gl.scroll.axis === 'x'
   const size = horizontal ? window.innerWidth : window.innerHeight
-  const first = cards[0]!.getBoundingClientRect()
-  const last = cards[cards.length - 1]!.getBoundingClientRect()
-
-  // without this the first and last card could never reach the centre
-  t.style.paddingInline = horizontal
-    ? `${Math.max(0, (size - first.width) / 2)}px ${Math.max(0, (size - last.width) / 2)}px`
-    : ''
-
   const off = gl.scroll.current // the track is translated by -current
-  gl.scroll.setSnapPoints(cards.map((c) => {
+
+  const edge = (c: HTMLElement) => {
     const r = c.getBoundingClientRect()
-    return (horizontal ? r.left + r.width / 2 : r.top + r.height / 2) + off - size / 2
-  }))
+    return horizontal ? r.left : r.top
+  }
+  const period = Math.abs(edge(cards[n]!) - edge(cards[0]!))
+  if (period < 1) return
+
+  // snap positions, folded into one period
+  const points = cards.slice(0, n).map((c) => {
+    const r = c.getBoundingClientRect()
+    const centre = (horizontal ? r.left + r.width / 2 : r.top + r.height / 2) + off - size / 2
+    return ((centre % period) + period) % period
+  })
+  gl.scroll.setLoop(period)
+  gl.scroll.setSnapPoints(points)
+
+  // start on the first card rather than at the seam between two copies
+  if (lastAxis !== gl.scroll.axis) {
+    lastAxis = gl.scroll.axis
+    gl.scroll.to(points[0]!, true)
+  }
 }
 
 let offLayout: (() => void) | null = null
@@ -90,9 +104,9 @@ useGlFrame((f) => {
       best = i
     }
   }
-  if (best !== active.value) active.value = best
+  if (best !== active.value) active.value = best % list.value.length
   if (bar.value) bar.value.style.transform = `scaleX(${(0.04 + 0.96 * gl.scroll.progress).toFixed(4)})`
-  const accent = list.value[best]?.accent ?? ''
+  const accent = list.value[active.value]?.accent ?? ''
   if (accent && accent !== lastAccent) {
     lastAccent = accent
     gl.backdrop.set(accent, 1, 0.5)
@@ -120,8 +134,8 @@ async function open(p: Project, el: HTMLElement, label: HTMLElement | null) {
     <div class="rail">
       <div ref="track" class="rail__track will-change-transform">
         <RailCard
-          v-for="(p, i) in list"
-          :key="p.slug"
+          v-for="(p, i) in rail"
+          :key="`${p.slug}-${i}`"
           :project="p"
           :index="i"
           @open="open"

@@ -51,6 +51,7 @@ export class Scroll {
   private streamAt = -Infinity
   private lastInputAt = -Infinity
   private snapPoints: number[] | null = null
+  private loop = 0
 
   // drag
   private pressed = false
@@ -110,6 +111,20 @@ export class Scroll {
     this.snapPoints = points.length ? [...points].sort((a, b) => a - b) : null
   }
 
+  /**
+   * Make the content endless: the scroller travels one period and then wraps, so the
+   * element must repeat itself every `length` px. 0 turns it off.
+   */
+  setLoop(length: number) {
+    this.loop = length > 0 ? length : 0
+    if (this.loop) this.max = this.loop
+  }
+
+  /** Ends clamp the scroller; an endless one keeps going in either direction. */
+  private bound(v: number) {
+    return this.loop > 0 ? v : clamp(v, 0, this.max)
+  }
+
   attach(el: HTMLElement, opts: ScrollOptions = {}) {
     if (this.el) this.detach(this.el)
     this.el = el
@@ -119,6 +134,7 @@ export class Scroll {
     this.written = ''
     this.enabled = true
     this.snapPoints = null
+    this.loop = 0
     this.endDrag()
     this.ro = new ResizeObserver(() => this.measure())
     this.ro.observe(el)
@@ -145,6 +161,7 @@ export class Scroll {
     this.boost = 0
     this.pending = null
     this.snapPoints = null
+    this.loop = 0
     this.endDrag()
     this.emitLayout()
   }
@@ -162,13 +179,17 @@ export class Scroll {
       this.written = ''
     }
 
-    const r = el.getBoundingClientRect()
-    // the rect already includes our own translate — add it back
-    this.max = Math.max(0, axis === 'x'
-      ? r.left + this.current + r.width - window.innerWidth
-      : r.top + this.current + r.height - window.innerHeight)
-    this.target = clamp(this.target, 0, this.max)
-    this.current = clamp(this.current, 0, this.max)
+    if (this.loop > 0) {
+      this.max = this.loop
+    } else {
+      const r = el.getBoundingClientRect()
+      // the rect already includes our own translate — add it back
+      this.max = Math.max(0, axis === 'x'
+        ? r.left + this.current + r.width - window.innerWidth
+        : r.top + this.current + r.height - window.innerHeight)
+      this.target = clamp(this.target, 0, this.max)
+      this.current = clamp(this.current, 0, this.max)
+    }
     this.applyPending()
     this.emitLayout()
   }
@@ -180,20 +201,20 @@ export class Scroll {
       this.pending = null
       return
     }
-    this.target = this.current = clamp(this.pending, 0, this.max)
-    if (this.max >= this.pending) this.pending = null
+    this.target = this.current = this.bound(this.pending)
+    if (this.loop > 0 || this.max >= this.pending) this.pending = null
   }
 
   to(value: number, immediate = false) {
     this.pending = null
     this.boost = 0
-    this.target = clamp(value, 0, this.max)
+    this.target = this.bound(value)
     if (immediate) this.current = this.target
   }
 
   private push(delta: number) {
     this.pending = null
-    this.target = clamp(this.target + delta, 0, this.max)
+    this.target = this.bound(this.target + delta)
   }
 
   /** Nearest snap point to `v`, or `v` itself when snapping is off. */
@@ -201,7 +222,27 @@ export class Scroll {
     const pts = this.snapPoints
     if (!pts) return v
     let best = pts[0]!
-    for (const p of pts) if (Math.abs(p - v) < Math.abs(best - v)) best = p
+    let bestD = Infinity
+    for (const p of pts) {
+      const d = Math.abs(p - v)
+      if (d < bestD) {
+        bestD = d
+        best = p
+      }
+    }
+    if (this.loop > 0) {
+      // endless: the same points one period either side are just as valid
+      for (const p of pts) {
+        for (const shift of [-this.loop, this.loop]) {
+          const d = Math.abs(p + shift - v)
+          if (d < bestD) {
+            bestD = d
+            best = p + shift
+          }
+        }
+      }
+      return best
+    }
     return clamp(best, 0, this.max)
   }
 
@@ -212,10 +253,13 @@ export class Scroll {
     const eps = 1
     if (dir > 0) {
       const next = pts.find((p) => p > this.target + eps)
+      // endless: past the last point comes the first one again, one period on
+      if (next === undefined && this.loop > 0) return pts[0]! + this.loop
       return clamp(next ?? this.max, 0, this.max)
     }
     let prev = -1
     for (const p of pts) if (p < this.target - eps) prev = p
+    if (prev < 0 && this.loop > 0) return pts[pts.length - 1]! - this.loop
     return clamp(prev < 0 ? 0 : prev, 0, this.max)
   }
 
@@ -249,6 +293,17 @@ export class Scroll {
     const k = 1 - Math.exp(-10 * dt)
     this.velocity += (clamp(v / C.velocityScale, -1, 1) - this.velocity) * k
     if (Math.abs(this.velocity) < 1e-4) this.velocity = 0
+
+    // endless: one period on looks exactly the same, so stepping back is invisible
+    if (this.loop > 0) {
+      if (this.current >= this.loop) {
+        this.current -= this.loop
+        this.target -= this.loop
+      } else if (this.current < 0) {
+        this.current += this.loop
+        this.target += this.loop
+      }
+    }
 
     if (this.el) {
       const t = this.axis === 'x'
@@ -374,8 +429,17 @@ export class Scroll {
       ArrowRight: C.arrow, ArrowDown: C.arrow, ArrowLeft: -C.arrow, ArrowUp: -C.arrow,
       PageDown: page, PageUp: -page, ' ': e.shiftKey ? -page : page,
     }
-    if (e.key === 'Home') { e.preventDefault(); this.to(0); return }
-    if (e.key === 'End') { e.preventDefault(); this.to(this.max); return }
+    if (e.key === 'Home') {
+      e.preventDefault()
+      this.to(this.loop > 0 ? (this.snapPoints?.[0] ?? 0) : 0)
+      return
+    }
+    if (e.key === 'End') {
+      e.preventDefault()
+      const pts = this.snapPoints
+      this.to(this.loop > 0 ? (pts?.[pts.length - 1] ?? this.max) : this.max)
+      return
+    }
     const step = steps[e.key]
     if (step === undefined) return
     if (e.key === ' ' && t?.closest?.('a, button')) return

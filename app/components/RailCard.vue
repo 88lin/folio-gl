@@ -17,6 +17,7 @@ useGlPlane(el, () => ({
   parallax: GL_CONFIG.card.parallax,
   group: 'rail',
   label: label.value ?? null,
+  revealOnEnter: false,
 }))
 
 const router = useRouter()
