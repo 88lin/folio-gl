@@ -19,7 +19,7 @@ const QUERY = /* GraphQL */ `
   }
 `
 
-const local = (m: Media): Media => ({ ...m, url: publicAsset(m.url) })
+const local = (m: Media): Media => ({ ...m, url: publicAsset(m.url), video: m.video ? publicAsset(m.video) : undefined })
 const remote = (m: Media): Media => ({ ...m, url: `${m.url}?auto=format&w=1800` })
 
 type DatoProject = Partial<Project> & Pick<Project, 'slug' | 'title' | 'cover'>

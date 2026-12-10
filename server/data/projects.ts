@@ -5,7 +5,7 @@ import type { Project } from '../../shared/types'
  * prepended in server/utils/cms.ts. Order here = order on the site.
  * Every project has: cover (1800×1232), gallery[0] wide (1920×1097), gallery[1] tall (1100×1336).
  */
-const cover = (slug: string, alt: string) => ({ url: `images/${slug}/cover.webp`, width: 1800, height: 1232, alt })
+const cover = (slug: string, alt: string, video?: string) => ({ url: `images/${slug}/cover.webp`, width: 1800, height: 1232, alt, video })
 const wide = (slug: string, alt: string) => ({ url: `images/${slug}/01.webp`, width: 1920, height: 1097, alt })
 const tall = (slug: string, alt: string) => ({ url: `images/${slug}/02.webp`, width: 1100, height: 1336, alt })
 
@@ -20,7 +20,9 @@ export const localProjects: Project[] = [
     services: ['WebGL', 'Interactive map', 'Nuxt'],
     excerpt: 'A night map for a city-wide light festival — forty-two installations, one quiet field of light.',
     accent: '#e4a35c',
-    cover: cover('lumen-atlas', 'An amber glass sphere resting on a slab of slate'),
+    cardRatio: 1,
+    focus: { x: 0.68, y: 0.5 },
+    cover: cover('lumen-atlas', 'An amber glass sphere resting on a slab of slate', 'images/lumen-atlas/cover.mp4'),
     gallery: [
       wide('lumen-atlas', 'The amber sphere on a long slate plinth'),
       tall('lumen-atlas', 'Three small amber spheres on stepped stone'),
@@ -41,6 +43,8 @@ export const localProjects: Project[] = [
     services: ['Audio-reactive', 'GSAP', 'Headless CMS'],
     excerpt: 'Home for an independent label whose records are patient and quiet — and a site that waits for you.',
     accent: '#4f7dff',
+    cardRatio: 1.6,
+    focus: { x: 0.5, y: 0.55 },
     cover: cover('halcyon-records', 'A dark stone disc floating on a ring of blue light'),
     gallery: [
       wide('halcyon-records', 'An eclipse-like ring catching a single blue highlight'),
@@ -62,6 +66,7 @@ export const localProjects: Project[] = [
     services: ['Variable fonts', 'Canvas', 'Astro'],
     excerpt: 'A specimen for a variable display family, where every axis is a thread you can pull.',
     accent: '#3aa486',
+    cardRatio: 1.9,
     cover: cover('nordvik-type', 'A ribbon of emerald silk falling through darkness'),
     gallery: [
       wide('nordvik-type', 'Folds of emerald silk under soft light'),
@@ -83,6 +88,7 @@ export const localProjects: Project[] = [
     services: ['Editorial layout', 'WebGL', 'Sanity'],
     excerpt: 'A slow, editorial portfolio for an architecture studio that builds with timber and daylight.',
     accent: '#d8b084',
+    cardRatio: 0.85,
     cover: cover('atelier-mori', 'Timber slats and a concrete step in low light'),
     gallery: [
       wide('atelier-mori', 'Late sun pouring into a timber hall'),
@@ -125,6 +131,8 @@ export const localProjects: Project[] = [
     services: ['E-commerce', 'Shopify Hydrogen', 'Motion'],
     excerpt: 'A storefront for a ceramics studio — every piece fired once, sold once, lit like the end of a long firing.',
     accent: '#c96a45',
+    cardRatio: 1,
+    focus: { x: 0.42, y: 0.5 },
     cover: cover('ember-ash', 'A terracotta bowl on a block of black stone'),
     gallery: [
       wide('ember-ash', 'Five terracotta cups in a row on slate'),
@@ -146,6 +154,7 @@ export const localProjects: Project[] = [
     services: ['Audio', 'WebGL', 'Next.js'],
     excerpt: 'Home of a long-form technology podcast — a few clean lines, and a lot of listening.',
     accent: '#cda450',
+    cardRatio: 2.1,
     cover: cover('signal-noise', 'Parallel brass rods catching a warm light'),
     gallery: [
       wide('signal-noise', 'A single brass rod in close-up'),
@@ -167,6 +176,7 @@ export const localProjects: Project[] = [
     services: ['Editorial', 'Accessibility', 'Astro'],
     excerpt: 'The yearly review of a design research institute — a year of work, refracted into chapters.',
     accent: '#aeb2e6',
+    cardRatio: 0.72,
     cover: cover('parallel-bloom', 'A tall crystal prism standing in the dark'),
     gallery: [
       wide('parallel-bloom', 'A crystal blade lying across black stone'),

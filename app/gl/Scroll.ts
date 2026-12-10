@@ -34,8 +34,7 @@ export class Scroll {
   enabled = true
   /** Set on popstate; an attach within the next few seconds restores its saved position. */
   restoreAt = -Infinity
-  /** Called whenever the attached element or its size changes, so planes can re-measure. */
-  onLayout: (() => void) | null = null
+  private layoutCbs = new Set<() => void>()
 
   private el: HTMLElement | null = null
   private mode: ScrollAxis = 'auto'
@@ -50,6 +49,8 @@ export class Scroll {
   private boost = 0
   private lastWheel = -Infinity
   private streamAt = -Infinity
+  private lastInputAt = -Infinity
+  private snapPoints: number[] | null = null
 
   // drag
   private pressed = false
@@ -84,9 +85,29 @@ export class Scroll {
     return this.boost !== 0 || Math.abs(this.target - this.current) > 0.05
   }
 
+  /** Called whenever the attached element or its size changes (attach, detach, resize). */
+  onLayout(cb: () => void) {
+    this.layoutCbs.add(cb)
+    return () => {
+      this.layoutCbs.delete(cb)
+    }
+  }
+
+  private emitLayout() {
+    for (const cb of this.layoutCbs) cb()
+  }
+
   /** Fingerprint of what this writes, for render-on-demand. */
   get sig() {
     return `${this.axis}${this.current.toFixed(2)}`
+  }
+
+  /**
+   * Positions (in scroll px, ascending) the scroller settles on once input stops.
+   * Pass an empty array to turn snapping off.
+   */
+  setSnapPoints(points: number[]) {
+    this.snapPoints = points.length ? [...points].sort((a, b) => a - b) : null
   }
 
   attach(el: HTMLElement, opts: ScrollOptions = {}) {
@@ -97,6 +118,7 @@ export class Scroll {
     this.target = this.current = this.velocity = this.boost = 0
     this.written = ''
     this.enabled = true
+    this.snapPoints = null
     this.endDrag()
     this.ro = new ResizeObserver(() => this.measure())
     this.ro.observe(el)
@@ -110,7 +132,7 @@ export class Scroll {
       this.pendingUntil = performance.now() + 1500
       this.applyPending()
     }
-    this.onLayout?.()
+    this.emitLayout()
   }
 
   detach(el: HTMLElement | null | undefined) {
@@ -122,8 +144,9 @@ export class Scroll {
     this.max = 0
     this.boost = 0
     this.pending = null
+    this.snapPoints = null
     this.endDrag()
-    this.onLayout?.()
+    this.emitLayout()
   }
 
   measure() {
@@ -147,7 +170,7 @@ export class Scroll {
     this.target = clamp(this.target, 0, this.max)
     this.current = clamp(this.current, 0, this.max)
     this.applyPending()
-    this.onLayout?.()
+    this.emitLayout()
   }
 
   /** Layout can still grow right after attach (fonts, images) — keep trying the restore for a moment. */
@@ -173,6 +196,29 @@ export class Scroll {
     this.target = clamp(this.target + delta, 0, this.max)
   }
 
+  /** Nearest snap point to `v`, or `v` itself when snapping is off. */
+  private nearestSnap(v: number) {
+    const pts = this.snapPoints
+    if (!pts) return v
+    let best = pts[0]!
+    for (const p of pts) if (Math.abs(p - v) < Math.abs(best - v)) best = p
+    return clamp(best, 0, this.max)
+  }
+
+  /** Next snap point in `dir` from the current target, or null when snapping is off. */
+  private stepSnap(dir: 1 | -1) {
+    const pts = this.snapPoints
+    if (!pts) return null
+    const eps = 1
+    if (dir > 0) {
+      const next = pts.find((p) => p > this.target + eps)
+      return clamp(next ?? this.max, 0, this.max)
+    }
+    let prev = -1
+    for (const p of pts) if (p < this.target - eps) prev = p
+    return clamp(prev < 0 ? 0 : prev, 0, this.max)
+  }
+
   update(dt: number) {
     const frames = Math.min(dt * 60, 4)
 
@@ -186,6 +232,13 @@ export class Scroll {
       } else {
         this.push(b)
       }
+    }
+
+    // once the input goes quiet, settle on the nearest card
+    if (this.snapPoints && this.live && !this.pressed && this.boost === 0 && this.pending === null
+      && performance.now() - this.lastInputAt > C.snapDelay) {
+      const snapped = this.nearestSnap(this.target)
+      if (Math.abs(snapped - this.target) > 0.5) this.target = snapped
     }
 
     const prev = this.current
@@ -226,6 +279,7 @@ export class Scroll {
     if (gap < C.streamGap) this.streamAt = e.timeStamp
     const notch = Math.abs(d) >= C.notchMin && gap >= C.streamGap && e.timeStamp - this.streamAt >= C.streamHold
     this.lastWheel = e.timeStamp
+    this.lastInputAt = performance.now()
 
     if (notch) this.boost += d * C.wheel * C.notch
     else this.push(d * C.wheel)
@@ -273,6 +327,7 @@ export class Scroll {
     const p = this.pos(e)
     this.lastDelta = (this.last - p) * C.drag
     this.lastMoveAt = e.timeStamp
+    this.lastInputAt = performance.now()
     this.last = p
     if (this.lastDelta) this.push(this.lastDelta)
   }
@@ -285,6 +340,7 @@ export class Scroll {
       // a drag that ended outside any element produces no click — don't eat the next real one
       window.setTimeout(() => { this.swallowClick = false }, 80)
     }
+    this.lastInputAt = performance.now()
     this.endDrag()
   }
 
@@ -324,7 +380,12 @@ export class Scroll {
     if (step === undefined) return
     if (e.key === ' ' && t?.closest?.('a, button')) return
     e.preventDefault()
-    this.push(step)
+    this.lastInputAt = performance.now()
+    // with snap points the arrows walk card to card; PageUp / PageDown still jump a screen
+    const isArrow = e.key.startsWith('Arrow')
+    const snapped = isArrow ? this.stepSnap(step > 0 ? 1 : -1) : null
+    if (snapped !== null) this.to(snapped)
+    else this.push(step)
   }
 
   /** Keyboard focus: bring the focused element into view and undo any native scroll. */

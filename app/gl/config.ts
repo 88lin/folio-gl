@@ -28,6 +28,7 @@ export const GL_CONFIG = {
     flick: 12,           // the last drag delta × this is added on a quick release
     flickWindow: 100,    // ms — "quick release"
     dragSlop: 10,        // px along the axis before a press becomes a drag
+    snapDelay: 140,      // ms of quiet input before the scroller settles on a snap point
     arrow: 100,          // px per arrow key
     page: 0.9,           // share of the viewport per PageUp / PageDown / Space
     velocityScale: 3000, // px/s that maps to |velocity| = 1

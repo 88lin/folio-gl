@@ -67,7 +67,7 @@ export class GL {
       this.scroll.measure()
       this.dirty = true
     })
-    this.scroll.onLayout = () => this.planes.invalidate()
+    this.scroll.onLayout(() => this.planes.invalidate())
     // late layout: web fonts and images can move planes that were already measured
     document.fonts?.ready.then(() => this.planes.invalidate())
     window.addEventListener('load', () => this.planes.invalidate())

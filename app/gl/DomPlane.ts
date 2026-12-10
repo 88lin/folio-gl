@@ -31,6 +31,10 @@ export interface PlaneOptions {
   adopt?: boolean
   /** A DOM label inside the element that should follow the plane's lean (perspective). */
   label?: HTMLElement | null
+  /** Where the subject sits in the image (0..1) — keeps it in frame when the card crops. */
+  focus?: { x: number; y: number }
+  /** Looping clip that plays inside the frame while it is hovered. */
+  video?: string
 }
 
 export interface FrameContext {
@@ -84,6 +88,11 @@ export class DomPlane {
   private base: Rect | null = null
   /** Whether `el` sits inside the element the scroller is attached to. */
   private inScroll = false
+  private videoSrc: string | null
+  private video: HTMLVideoElement | null = null
+  private videoTex: THREE.VideoTexture | null = null
+  private videoReady = false
+  private videoQueued = false
 
   constructor(
     private core: Core,
@@ -102,6 +111,7 @@ export class DomPlane {
     this.baseZoom = 1 + this.parallax * 2.4
     this.radius = radiusOf(el)
     this.label = opts.label ?? null
+    this.videoSrc = opts.video ?? null
 
     const uniforms: Record<string, THREE.IUniform> = {
       // vertex
@@ -115,8 +125,12 @@ export class DomPlane {
       u_hover: { value: 0 },
       // fragment
       u_tex: { value: null },
+      u_tex2: { value: null },
+      u_mix: { value: 0 },
       u_hasTex: { value: 0 },
       u_imgSize: { value: new THREE.Vector2(1, 1) },
+      u_imgSize2: { value: new THREE.Vector2(1, 1) },
+      u_focus: { value: new THREE.Vector2(opts.focus?.x ?? 0.5, opts.focus?.y ?? 0.5) },
       u_size: { value: new THREE.Vector2(1, 1) },
       u_radius: { value: this.radius },
       u_alpha: { value: 1 },
@@ -163,11 +177,13 @@ export class DomPlane {
     return this.flight !== null
   }
 
-  /** Still animating: a flight, the hover drift, or any running tween on the material. */
+  /** Still animating: a flight, the hover drift, a playing clip, or any running tween. */
   get busy() {
     const u = this.u
     return this.flight !== null
       || u.u_hover.value > 0.001
+      || u.u_mix.value > 0.001
+      || (this.video !== null && !this.video.paused)
       || gsap.isTweening(u.u_reveal) || gsap.isTweening(u.u_zoom)
       || gsap.isTweening(u.u_alpha) || gsap.isTweening(u.u_hasTex)
   }
@@ -177,7 +193,7 @@ export class DomPlane {
     const u = this.u
     return [
       this.rect.x, this.rect.y, this.rect.w, this.rect.h,
-      u.u_alpha.value, u.u_reveal.value, u.u_zoom.value, u.u_hasTex.value,
+      u.u_alpha.value, u.u_reveal.value, u.u_zoom.value, u.u_hasTex.value, u.u_mix.value,
       u.u_hover.value, u.u_vel.value, u.u_lean.value, u.u_dim.value, u.u_radius.value,
       u.u_mouse.value.x, u.u_mouse.value.y, u.u_parallax.value.x, u.u_parallax.value.y,
       this.mesh.visible ? 1 : 0,
@@ -202,6 +218,72 @@ export class DomPlane {
     this.base = s.axis === 'x'
       ? { x: r.x + off, y: r.y, w: r.w, h: r.h }
       : { x: r.x, y: r.y + off, w: r.w, h: r.h }
+  }
+
+  // ── clip ───────────────────────────────────────────────────────────
+
+  private onVideoReady = () => {
+    const v = this.video
+    if (!v || !this.videoTex) return
+    this.videoReady = true
+    this.u.u_imgSize2.value.set(v.videoWidth || 1, v.videoHeight || 1)
+    this.u.u_tex2.value = this.videoTex
+  }
+
+  private ensureVideo() {
+    if (this.video || !this.videoSrc || this.disposed) return
+    const v = document.createElement('video')
+    v.muted = true
+    v.loop = true
+    v.playsInline = true
+    v.preload = 'auto'
+    v.crossOrigin = 'anonymous'
+    v.addEventListener('loadeddata', this.onVideoReady)
+    const tex = new THREE.VideoTexture(v)
+    tex.minFilter = THREE.LinearFilter
+    tex.magFilter = THREE.LinearFilter
+    tex.generateMipmaps = false
+    this.video = v
+    this.videoTex = tex
+    v.src = this.videoSrc
+    v.load()
+  }
+
+  private disposeVideo() {
+    const v = this.video
+    if (!v) return
+    v.removeEventListener('loadeddata', this.onVideoReady)
+    v.pause()
+    v.removeAttribute('src')
+    v.load() // release the decoder and the network connection
+    this.videoTex?.dispose()
+    this.video = null
+    this.videoTex = null
+    this.videoReady = false
+    this.videoQueued = false
+    this.u.u_tex2.value = null
+    this.u.u_mix.value = 0
+  }
+
+  /** Play while hovered, cross-fade back to the still afterwards. */
+  private updateVideo(hovered: boolean, visible: boolean, ready: boolean, dt: number) {
+    if (!this.videoSrc || this.still) return
+    const want = hovered && visible
+    if (want) this.ensureVideo()
+    // warm the clip up once the card is on screen, so the first hover starts instantly
+    else if (ready && visible && !this.video && !this.videoQueued) {
+      this.videoQueued = true
+      const run = () => this.ensureVideo()
+      if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 2500 })
+      else window.setTimeout(run, 1200)
+    }
+    const v = this.video
+    if (v) {
+      if (want && v.paused) void v.play().catch(() => {})
+      else if (!want && !v.paused) v.pause()
+    }
+    const playing = !!v && this.videoReady && !v.paused
+    this.u.u_mix.value = damp(this.u.u_mix.value, playing ? 1 : 0, 6, dt)
   }
 
   reveal(delay = 0) {
@@ -251,6 +333,11 @@ export class DomPlane {
     this.labelAnchor = null
     this.base = null
     this.revealed = true
+    this.u.u_focus.value.set(opts.focus?.x ?? 0.5, opts.focus?.y ?? 0.5)
+    if ((opts.video ?? null) !== this.videoSrc) {
+      this.disposeVideo()
+      this.videoSrc = opts.video ?? null
+    }
     el.classList.add('is-revealed')
 
     const u = this.u
@@ -345,6 +432,7 @@ export class DomPlane {
     const dimmed = !!hv && hv !== this && !!this.group && hv.group === this.group
     u.u_dim.value = damp(u.u_dim.value, dimmed ? 1 : 0, 8, f.dt)
 
+    this.updateVideo(hovered, this.mesh.visible, f.ready, f.dt)
     this.placeLabel(f, x, y, w, W, H)
   }
 
@@ -394,6 +482,7 @@ export class DomPlane {
     const u = this.u
     gsap.killTweensOf([u.u_reveal, u.u_zoom, u.u_alpha, u.u_hasTex])
     if (this.flight) gsap.killTweensOf(this.flight)
+    this.disposeVideo()
     this.core.scene.remove(this.mesh)
     this.mesh.material.dispose() // geometry is shared, textures are ref-counted
     this.textures.release(this.src)

@@ -29,11 +29,13 @@ float snoise(vec2 v) {
 
 /** object-fit: cover + rounded-rect SDF, shared by every image shader. */
 export const SHAPE = /* glsl */ `
-vec2 uvCover(vec2 uv, vec2 frame, vec2 img) {
+vec2 uvCover(vec2 uv, vec2 frame, vec2 img, vec2 focus) {
   float fr = frame.x / max(frame.y, 1.0);
   float ir = img.x / max(img.y, 1.0);
   vec2 s = fr > ir ? vec2(1.0, ir / fr) : vec2(fr / ir, 1.0);
-  return (uv - 0.5) * s + 0.5;
+  // slide the visible window towards the subject, but never past the image edge
+  vec2 o = clamp(focus - 0.5, -(1.0 - s) * 0.5, (1.0 - s) * 0.5);
+  return (uv - 0.5) * s + 0.5 + o;
 }
 float sdRoundBox(vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + r;
