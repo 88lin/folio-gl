@@ -1,11 +1,13 @@
 <script setup lang="ts">
 const site = useSite()
+const gl = useGl()
 const { data: projects } = await useProjects()
 
 const list = computed(() => projects.value ?? [])
 const pad = (n: number) => String(n).padStart(2, '0')
 
 const content = ref<HTMLElement>()
+const listEl = ref<HTMLElement>()
 useGlScroll(content, { axis: 'y', key: 'work' })
 
 usePageSeo(() => ({
@@ -13,6 +15,29 @@ usePageSeo(() => ({
   description: `Every project by ${site.name}: ${list.value.map((p) => p.title).join(', ')}.`,
   path: '/work',
 }))
+
+// ── the titles' weight follows the scroll ──
+// Inter Tight is variable (100–900), so the list gets heavier as you fall and lighter
+// as you rise, and settles back to 400 when the scroll comes to rest.
+let velRaf = 0
+onMounted(() => {
+  let last = 0
+  let lastT = performance.now()
+  let vel = 0
+  const loop = (now: number) => {
+    velRaf = requestAnimationFrame(loop)
+    const pos = gl ? gl.scroll.current : window.scrollY
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000))
+    const v = (pos - last) / dt
+    last = pos
+    lastT = now
+    vel += (Math.min(1, Math.max(-1, v / 2400)) - vel) * (1 - Math.exp(-dt * 9))
+    if (Math.abs(vel) < 0.004) vel = 0
+    listEl.value?.style.setProperty('--vel', vel.toFixed(3))
+  }
+  velRaf = requestAnimationFrame(loop)
+})
+onBeforeUnmount(() => cancelAnimationFrame(velRaf))
 
 // ── cursor preview (mouse only, plain DOM) ──
 // Follows the cursor with a little lag and tilts with its velocity, like a
@@ -108,7 +133,7 @@ onBeforeUnmount(() => stop?.())
           <span class="num">{{ pad(list.length) }} projects, 2024 — 2026</span>
         </div>
 
-        <ul class="index__list">
+        <ul ref="listEl" class="index__list">
           <li v-for="(p, i) in list" :key="p.slug" class="index__row" :data-row="i">
             <!-- the entrance lives on the link, so the row's own opacity stays free for the hover dim -->
             <NuxtLink

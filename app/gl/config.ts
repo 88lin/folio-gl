@@ -55,6 +55,20 @@ export const GL_CONFIG = {
     shade: 0.12,         // how hard the slope is lit
   },
 
+  /** 余光 — what the picture leaves behind when it moves. */
+  after: {
+    decay: 0.9,          // survival per 60 fps frame
+    diffusion: 0.35,     // softening per 60 fps frame
+    strength: 0.7,       // trail brightness against the live picture (0 = off)
+  },
+
+  /** The cursor as a light: a soft glow on the page, tinted by the card under it. */
+  cursorLight: {
+    strength: 0.09,
+    radius: 7,           // falloff — higher is tighter
+    follow: 10,          // how fast the light catches up with the pointer
+  },
+
   hole: {
     lens: 0.3,
     orbit: 1.1,

@@ -5,6 +5,7 @@ import { Scroll } from './Scroll'
 import { Planes } from './Planes'
 import { Backdrop } from './Backdrop'
 import { Trail } from './Trail'
+import { Afterimage } from './Afterimage'
 import { Post } from './Post'
 import { Transition } from './Transition'
 import { Textures } from './textures'
@@ -32,6 +33,7 @@ export class GL {
   readonly planes: Planes
   readonly backdrop: Backdrop
   readonly trail: Trail
+  readonly after: Afterimage
   readonly post: Post
   readonly transition: Transition
 
@@ -60,7 +62,8 @@ export class GL {
     this.planes = new Planes(this.core, this.textures, this.scroll)
     this.backdrop = new Backdrop(this.core)
     this.trail = new Trail(this.core, this.pointer)
-    this.post = new Post(this.core, this.trail)
+    this.after = new Afterimage(this.core)
+    this.post = new Post(this.core, this.trail, this.after)
     this.transition = new Transition(this.post)
 
     this.core.onResize(() => {
@@ -150,6 +153,13 @@ export class GL {
     f.target = this.pointer.target
 
     this.planes.update(f)
+    // the cursor is a light: it follows the pointer and takes the colour of what is under it
+    this.backdrop.setCursor(
+      this.pointer.uv.x,
+      this.pointer.uv.y,
+      this.planes.hovered?.tone ?? null,
+      this.pointer.active && this.pointer.mouse,
+    )
     for (const cb of this.frameCbs) {
       try {
         cb(f)
@@ -161,11 +171,13 @@ export class GL {
     this.trail.update(dt)
 
     // Draw only when something moved. The signature covers every value written to the GPU,
-    // `busy` covers the time-driven shaders (hover drift, the hole's rim), and the heartbeat
-    // repaints twice a second so a missed change can never leave a stale frame for long.
+    // `busy` covers the time-driven shaders (hover drift, the hole's rim), the afterimage
+    // keeps drawing while a trail fades, and the heartbeat repaints twice a second so a
+    // missed change can never leave a stale frame for long.
     const busy = this.scroll.busy || this.planes.busy || this.backdrop.busy || this.trail.busy || this.transition.busy
     const sig = `${this.scroll.sig}|${this.planes.sig}|${this.backdrop.sig}|${this.trail.sig}|${this.transition.sig}`
-    if (!this.dirty && !busy && sig === this.sig && time - this.lastRender < 0.5) return
+    const moving = busy || sig !== this.sig
+    if (!this.dirty && !moving && !this.after.busy(time) && time - this.lastRender < 0.5) return
     this.dirty = false
     this.sig = sig
     this.lastRender = time
@@ -173,6 +185,7 @@ export class GL {
     const { renderer, scene, camera, target } = this.core
     renderer.setRenderTarget(target)
     renderer.render(scene, camera)
+    this.after.update(renderer, target.texture, time, dt, moving)
     this.post.render(time)
   }
 }

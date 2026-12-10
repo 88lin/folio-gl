@@ -12,6 +12,7 @@ useGlPlane(el, () => ({
   src: props.project.cover.url,
   video: props.project.cover.video,
   focus: focus.value,
+  tone: props.project.accent,
   delay: 0.1 + Math.min(props.index, 6) * GL_CONFIG.reveal.stagger,
   lean: true,
   parallax: GL_CONFIG.card.parallax,

@@ -1,4 +1,6 @@
 uniform sampler2D u_scene;
+uniform sampler2D u_after;   // what the picture left behind
+uniform float u_afterK;
 uniform sampler2D u_trail;
 uniform vec2  u_trailTexel;
 uniform vec2  u_aspect;   // (1, h/w): distances below are in viewport WIDTHS
@@ -32,6 +34,12 @@ float lobes(float a) {
   return sin(a * 3.0 + u_time * 0.7) * 0.6 + sin(a * 5.0 - u_time * 0.45) * 0.4;
 }
 
+// The live picture with the trail of what just left laid under it.
+vec3 sceneAt(vec2 uv) {
+  vec3 s = texture2D(u_scene, uv).rgb;
+  return max(s, texture2D(u_after, uv).rgb * u_afterK);
+}
+
 void main() {
   vec2 uv = vUv;
 
@@ -62,16 +70,16 @@ void main() {
     vec2 base = qs + dir * defl;
     vec2 ab = dir * defl * u_aberr;
 
-    col.r = texture2D(u_scene, u_center + (base + ab) / u_aspect).r;
-    col.g = texture2D(u_scene, u_center + base / u_aspect).g;
-    col.b = texture2D(u_scene, u_center + (base - ab) / u_aspect).b;
+    col.r = sceneAt(u_center + (base + ab) / u_aspect).r;
+    col.g = sceneAt(u_center + base / u_aspect).g;
+    col.b = sceneAt(u_center + (base - ab) / u_aspect).b;
 
     float inside = 1.0 - smoothstep(R - 0.003, R + 0.003, r);
     float dr = (r - R) / 0.012; // squared by hand: pow() is undefined for a negative base
     float rim = exp(-dr * dr) * sin(PI * u_p);
     col = mix(col, vec3(0.0), inside) + rim * u_rim;
   } else {
-    col = texture2D(u_scene, uv).rgb;
+    col = sceneAt(uv);
   }
 
   gl_FragColor = vec4(col + light, 1.0);

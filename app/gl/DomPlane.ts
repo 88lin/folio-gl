@@ -35,6 +35,8 @@ export interface PlaneOptions {
   focus?: { x: number; y: number }
   /** Looping clip that plays inside the frame while it is hovered. */
   video?: string
+  /** Colour the page's cursor light takes on while this plane is hovered. */
+  tone?: string
   /** Zoom in when the plane first scrolls into view (off for an endless rail). */
   revealOnEnter?: boolean
 }
@@ -127,6 +129,7 @@ export class DomPlane {
   readonly src: string
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   group: string
+  tone: string | null
 
   private lean: boolean
   private parallax: number
@@ -164,6 +167,7 @@ export class DomPlane {
     this.lean = !!opts.lean
     this.parallax = opts.parallax ?? 0
     this.group = opts.group ?? ''
+    this.tone = opts.tone ?? null
     this.baseZoom = 1 + this.parallax * 2.4
     this.radius = radiusOf(el)
     this.label = opts.label ?? null
@@ -375,6 +379,7 @@ export class DomPlane {
     this.lean = !!opts.lean
     this.parallax = opts.parallax ?? 0
     this.group = opts.group ?? ''
+    this.tone = opts.tone ?? null
     this.baseZoom = 1 + this.parallax * 2.4
     this.label = opts.label ?? null
     this.labelAnchor = null
