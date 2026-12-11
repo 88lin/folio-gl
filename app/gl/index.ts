@@ -9,6 +9,7 @@ import { Post } from './Post'
 import { Transition } from './Transition'
 import { Textures } from './textures'
 import { GL_CONFIG } from './config'
+import { type Rect, damp, rectOf } from './utils'
 import type { FrameContext } from './DomPlane'
 
 export type { FrameContext, PlaneOptions } from './DomPlane'
@@ -40,11 +41,16 @@ export class GL {
   private frameCbs = new Set<FrameCallback>()
   private frame: FrameContext = {
     dt: 0, time: 0, vel: 0, axis: 'y', ready: false, readyAt: -1, small: false, px: 0, py: 0, target: null,
+    clip: null, clipRadius: 0,
   }
   /** Something outside the simulation changed the picture (resize, tab back) — draw once. */
   private dirty = true
   private sig = ''
   private lastRender = -1
+  /** The panel a project opens into; its rect is read once a frame and shared. */
+  private sheetEl: HTMLElement | null = null
+  private sheetRadius = 0
+  private sheetAlpha = 0
 
   static supported() {
     try {
@@ -131,6 +137,16 @@ export class GL {
     this.scroll.enabled = true
   }
 
+  /**
+   * The panel a project opens into. Its rect is read once per frame and shared by the
+   * backdrop (which paints it) and the planes inside it (which clip to it).
+   */
+  setSheet(el: HTMLElement | null) {
+    this.sheetEl = el
+    this.sheetRadius = el ? parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 : 0
+    if (el) this.dirty = true
+  }
+
   private tick = (time: number, deltaMs: number) => {
     const dt = Math.min(Math.max(deltaMs, 0) / 1000, 1 / 20) // clamp tab-switch spikes
 
@@ -148,6 +164,15 @@ export class GL {
     f.px = this.pointer.x
     f.py = this.pointer.y
     f.target = this.pointer.target
+
+    // one read of the sheet per frame, shared by everything that needs it
+    const sheet: Rect | null = this.sheetEl?.isConnected ? rectOf(this.sheetEl) : null
+    if (!sheet) this.sheetEl = null
+    this.sheetAlpha = damp(this.sheetAlpha, sheet ? 1 : 0, 18, dt)
+    if (Math.abs(this.sheetAlpha - (sheet ? 1 : 0)) < 0.004) this.sheetAlpha = sheet ? 1 : 0
+    f.clip = sheet
+    f.clipRadius = this.sheetRadius
+    this.backdrop.setSheet(sheet, this.sheetRadius, this.sheetAlpha)
 
     this.planes.update(f)
     for (const cb of this.frameCbs) {

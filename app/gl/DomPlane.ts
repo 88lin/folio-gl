@@ -31,6 +31,8 @@ export interface PlaneOptions {
   adopt?: boolean
   /** A DOM label inside the element that should follow the plane's lean (perspective). */
   label?: HTMLElement | null
+  /** Clip the picture to the sheet it lives in (the detail page's panel). */
+  clip?: boolean
   /** Zoom in when the plane first scrolls into view (off for an endless rail). */
   revealOnEnter?: boolean
 }
@@ -48,6 +50,9 @@ export interface FrameContext {
   py: number
   /** Element under a still mouse cursor (null for touch / outside the window). */
   target: Element | null
+  /** The sheet on screen this frame, if the page has one. */
+  clip: Rect | null
+  clipRadius: number
 }
 
 export interface PlaneHost {
@@ -87,6 +92,7 @@ export class DomPlane {
   /** Whether `el` sits inside the element the scroller is attached to. */
   private inScroll = false
   private revealOnEnter: boolean
+  private clip: boolean
 
   constructor(
     private core: Core,
@@ -106,6 +112,7 @@ export class DomPlane {
     this.radius = radiusOf(el)
     this.label = opts.label ?? null
     this.revealOnEnter = opts.revealOnEnter ?? true
+    this.clip = !!opts.clip
 
     const uniforms: Record<string, THREE.IUniform> = {
       // vertex
@@ -113,6 +120,7 @@ export class DomPlane {
       u_axis: { value: 0 },
       u_lean: { value: 0 },
       u_leanK: { value: C.lean },
+      u_tilt: { value: this.still ? 0 : C.tilt },
       u_bend: { value: this.still ? 0 : C.bend },
       u_lift: { value: C.hoverLift },
       u_viewport: { value: new THREE.Vector2(core.width, core.height) },
@@ -136,6 +144,11 @@ export class DomPlane {
       u_dimK: { value: C.dim },
       u_edge: { value: C.edge },
       u_bg: { value: color(GL_CONFIG.colors.bg) },
+      u_clip: { value: new THREE.Vector4() },
+      u_clipRadius: { value: 0 },
+      u_clipOn: { value: 0 },
+      u_res: { value: new THREE.Vector2(core.width, core.height) },
+      u_dpr: { value: core.dpr },
     }
 
     this.mesh = new THREE.Mesh(geometry(), new THREE.ShaderMaterial({
@@ -252,6 +265,7 @@ export class DomPlane {
     this.group = opts.group ?? ''
     this.baseZoom = 1 + this.parallax * 2.4
     this.label = opts.label ?? null
+    this.clip = !!opts.clip
     this.labelAnchor = null
     this.base = null
     this.revealed = true
@@ -356,13 +370,23 @@ export class DomPlane {
     const dimmed = !!hv && hv !== this && !!this.group && hv.group === this.group
     u.u_dim.value = damp(u.u_dim.value, dimmed ? 1 : 0, 8, f.dt)
 
+    // inside a sheet the picture is clipped to the panel's rounded rect
+    const clip = this.clip ? f.clip : null
+    u.u_clipOn.value = clip ? 1 : 0
+    if (clip) {
+      u.u_clip.value.set(clip.x, clip.y, clip.w, clip.h)
+      u.u_clipRadius.value = f.clipRadius
+    }
+    u.u_res.value.set(W, H)
+    u.u_dpr.value = this.core.dpr
+
     this.placeLabel(f, x, y, w, W, H)
   }
 
   /**
-   * The label is DOM text sitting on top of the canvas. When the card leans
-   * back (perspective) the label is projected with the same maths as the
-   * vertex shader, so it stays glued to the picture's corner.
+   * The label is DOM text sitting on top of the canvas. The card leans back and turns
+   * towards the middle of the room, so the label is projected with the same maths as
+   * the vertex shader to stay glued to the picture's corner.
    */
   private placeLabel(f: FrameContext, x: number, y: number, w: number, W: number, H: number) {
     const lab = this.label
@@ -376,17 +400,28 @@ export class DomPlane {
     const ay = y + this.labelAnchor.y
     const wx = ax - W / 2
     const wy = H / 2 - ay
+    const cx = x + w / 2 - W / 2 // the plane's own centre
     const ex = clamp(wx / (W * 0.5), -1.6, 1.6)
     const uvx = w > 0 ? clamp(this.labelAnchor.x / w, 0, 1) : 0
     const bend = f.axis === 'x' ? Math.sin(uvx * Math.PI) * u.u_vel.value * u.u_bend.value : 0
-    const z = bend - u.u_lean.value * ex * ex * W * C.lean + u.u_hover.value * C.hoverLift
-    if (Math.abs(z) < 0.05) {
+    const lean = -u.u_lean.value * ex * ex * W * C.lean
+
+    // turn about the card's vertical axis, then lift on hover — same order as the shader
+    const a = u.u_lean.value * u.u_tilt.value * clamp(cx / (W * 0.5), -1.6, 1.6)
+    const cs = Math.cos(a)
+    const sn = Math.sin(a)
+    const relx = wx - cx
+    const relz = bend + lean
+    const fx = cx + relx * cs + relz * sn
+    const fz = -relx * sn + relz * cs + u.u_hover.value * C.hoverLift
+
+    const s = CAMERA_Z / (CAMERA_Z - fz)
+    const dx = W / 2 + fx * s - ax
+    const dy = H / 2 - wy * s - ay
+    if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05 && Math.abs(s - 1) < 5e-4) {
       this.resetLabel()
       return
     }
-    const s = CAMERA_Z / (CAMERA_Z - z)
-    const dx = W / 2 + wx * s - ax
-    const dy = H / 2 - wy * s - ay
     const t = `translate3d(${dx.toFixed(2)}px,${dy.toFixed(2)}px,0) scale(${s.toFixed(4)})`
     if (t !== this.labelWritten) {
       lab.style.transform = t

@@ -1,13 +1,15 @@
 import * as THREE from 'three'
 import type { Core } from './Core'
+import { CAMERA_Z } from './Core'
 import { GL_CONFIG } from './config'
-import { color, damp, reducedMotion } from './utils'
+import { type Rect, color, damp, reducedMotion } from './utils'
 import quadVert from './shaders/quad.vert?raw'
 import backdropFrag from './shaders/backdrop.frag?raw'
 
 /**
- * The page's ground: one opaque clip-space quad drawn before everything else.
- * Pages can tint it with a soft light (the home rail uses the centred project's colour).
+ * The page's ground: one opaque clip-space quad drawn before everything else. It carries
+ * the ambient light behind the rail, the grid floor the rail stands on, and the sheet a
+ * project opens into.
  */
 export class Backdrop {
   private mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
@@ -17,8 +19,11 @@ export class Backdrop {
   private strengthTarget = 0
   private centerY = 0.5
   private centerYTarget = 0.5
+  private floor = 0
+  private floorTarget = 0
 
   constructor(private core: Core) {
+    const F = GL_CONFIG.floor
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       vertexShader: quadVert,
       fragmentShader: backdropFrag,
@@ -30,6 +35,16 @@ export class Backdrop {
         u_strength: { value: 0 },
         u_center: { value: new THREE.Vector2(0.5, 0.5) },
         u_aspect: { value: new THREE.Vector2(1, 1) },
+        u_res: { value: new THREE.Vector2(1, 1) },
+        u_camZ: { value: CAMERA_Z },
+        u_floor: { value: 0 },
+        u_cell: { value: F.cell },
+        u_floorY: { value: 0 },
+        u_fade: { value: F.fade },
+        u_sheet: { value: new THREE.Vector4() },
+        u_sheetRadius: { value: 0 },
+        u_sheetColor: { value: color(GL_CONFIG.sheet.color) },
+        u_sheetAlpha: { value: 0 },
       },
     }))
     this.mesh.frustumCulled = false
@@ -50,15 +65,34 @@ export class Backdrop {
     this.centerYTarget = y
   }
 
+  /** The grid floor the rail stands on. */
+  setFloor(on: boolean) {
+    this.floorTarget = on ? GL_CONFIG.floor.strength : 0
+  }
+
+  /** The sheet for this frame — the GL layer reads its rect once and hands it over. */
+  setSheet(rect: Rect | null, radius: number, alpha: number) {
+    const u = this.mesh.material.uniforms
+    if (rect) u.u_sheet.value.set(rect.x, rect.y, rect.w, rect.h)
+    u.u_sheetRadius.value = radius
+    u.u_sheetAlpha.value = rect ? alpha : 0
+  }
+
   /** Still easing towards the requested light. */
   get busy() {
     return Math.abs(this.strength - this.strengthTarget) > 0
       || Math.abs(this.centerY - this.centerYTarget) > 0
+      || Math.abs(this.floor - this.floorTarget) > 0
       || Math.abs(this.color.r - this.target.r) + Math.abs(this.color.g - this.target.g) + Math.abs(this.color.b - this.target.b) > 0
   }
 
   get sig() {
-    return `${this.color.r.toFixed(4)},${this.color.g.toFixed(4)},${this.color.b.toFixed(4)},${this.strength.toFixed(4)},${this.centerY.toFixed(4)}`
+    const u = this.mesh.material.uniforms
+    const s = u.u_sheet.value as THREE.Vector4
+    return [
+      this.color.r, this.color.g, this.color.b, this.strength, this.centerY, this.floor,
+      s.x, s.y, s.z, s.w, u.u_sheetRadius.value, u.u_sheetAlpha.value,
+    ].map((v) => v.toFixed(3)).join(',')
   }
 
   update(dt: number) {
@@ -71,11 +105,15 @@ export class Backdrop {
     this.color.b = ease(this.color.b, this.target.b)
     this.strength = ease(this.strength, this.strengthTarget)
     this.centerY = ease(this.centerY, this.centerYTarget)
+    this.floor = ease(this.floor, this.floorTarget)
 
     const u = this.mesh.material.uniforms
     u.u_glow.value.copy(this.color)
     u.u_strength.value = this.strength
     u.u_center.value.set(0.5, this.centerY)
     u.u_aspect.value.set(1, this.core.height / this.core.width)
+    u.u_res.value.set(this.core.width, this.core.height)
+    u.u_floor.value = this.floor
+    u.u_floorY.value = -this.core.height * GL_CONFIG.floor.depth
   }
 }

@@ -37,6 +37,7 @@ export const GL_CONFIG = {
   card: {
     bend: 110,           // world units of bow at |velocity| = 1
     lean: 0.08,          // curved-screen depth at the viewport edges (share of width)
+    tilt: 0.24,          // radians a card turns about its own vertical axis at the viewport edge
     hoverLift: 18,       // world units towards the camera on hover
     hoverZoom: 0.035,    // image scale-up inside the frame on hover
     rgbShift: 0.008,     // uv offset per unit velocity
@@ -44,6 +45,19 @@ export const GL_CONFIG = {
     parallax: 0.03,      // image travel inside its frame
     dim: 0.5,            // how far the other cards sink when one is hovered
     edge: 0.07,          // hairline on the card's rim — keeps dark pictures from melting into the black
+  },
+
+  /** The ground the rail stands on: a grid in perspective, fading to the horizon. */
+  floor: {
+    cell: 220,           // world units between lines
+    strength: 0.1,       // line brightness
+    fade: 0.00075,       // how fast the grid dies with distance
+    depth: 0.47,         // how far below the centre the floor sits, share of the viewport height
+  },
+
+  /** The panel a project opens into. */
+  sheet: {
+    color: '#f3f2ee',
   },
 
   trail: {

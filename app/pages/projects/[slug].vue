@@ -1,21 +1,33 @@
 <script setup lang="ts">
 const site = useSite()
 const route = useRoute()
+const gl = useGl()
 const { data: projects } = await useProjects()
 
 const slug = computed(() => String(route.params.slug ?? ''))
 const list = computed(() => projects.value ?? [])
 const index = computed(() => list.value.findIndex((p) => p.slug === slug.value))
 const project = computed(() => (index.value >= 0 ? list.value[index.value] ?? null : null))
-const next = computed(() => (list.value.length > 1 && index.value >= 0 ? list.value[(index.value + 1) % list.value.length] ?? null : null))
+const neighbour = (step: number) =>
+  computed(() => (list.value.length > 1 && index.value >= 0 ? list.value[(index.value + step + list.value.length) % list.value.length] ?? null : null))
+const prev = neighbour(-1)
+const next = neighbour(1)
 
 if (!project.value) {
   throw createError({ statusCode: 404, statusMessage: 'Project not found', fatal: true })
 }
 
+const sheet = ref<HTMLElement>()
 const content = ref<HTMLElement>()
 useGlScroll(content, { axis: 'y', key: route.path })
 useBackdrop(() => project.value?.accent ?? null, 0.8, 1)
+
+// the panel is painted by the WebGL layer; it also clips the pictures inside it
+onMounted(() => {
+  gl?.setSheet(sheet.value ?? null)
+  gl?.backdrop.setFloor(false)
+})
+onBeforeUnmount(() => gl?.setSheet(null))
 
 usePageSeo(() => ({
   title: project.value ? `${project.value.title} — ${site.name}` : site.name,
@@ -25,77 +37,72 @@ usePageSeo(() => ({
 }))
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const facts = computed(() => {
-  const p = project.value
-  if (!p) return []
-  return [
-    { label: 'Client', value: p.client },
-    { label: 'Role', value: p.role },
-    { label: 'Year', value: p.year },
-    { label: 'Services', value: p.services.join(', ') },
-  ]
-})
 const sections = computed(() => project.value?.sections ?? [])
-const wide = computed(() => project.value?.gallery[0] ?? null)
-const tall = computed(() => project.value?.gallery[1] ?? null)
 </script>
 
 <template>
-  <main v-if="project" data-page :style="{ '--tone': project.accent }">
-    <div ref="content" class="will-change-transform">
-      <section class="page-top gutter">
-        <div class="rise bar-row t-label" style="--d: 0.05s">
-          <NuxtLink to="/work" class="link-fade">← Index</NuxtLink>
-          <span class="num">{{ pad(index + 1) }} / {{ pad(list.length) }}</span>
-        </div>
+  <main v-if="project" data-page class="sheet-page" :style="{ '--tone': project.accent }">
+    <div ref="sheet" class="sheet" data-gl="sheet">
+      <div ref="content" class="sheet__scroll will-change-transform">
+        <div class="sheet__grid">
+          <div class="sheet__side">
+            <p class="rise bar-row t-label" style="--d: 0.05s">
+              <span>{{ pad(index + 1) }} / {{ pad(list.length) }}</span>
+            </p>
+            <h1 class="rise sheet__title" style="--d: 0.1s">{{ project.title }}</h1>
+            <p class="rise sheet__excerpt" style="--d: 0.16s">{{ project.excerpt }}</p>
 
-        <p class="rise detail__sub t-label" style="--d: 0.1s">
-          <span class="dot" aria-hidden="true" /> &nbsp;{{ project.subtitle }}
-        </p>
-        <h1 class="rise detail__title t-display" style="--d: 0.14s">{{ project.title }}</h1>
-
-        <div class="rise grid12 detail__intro" style="--d: 0.22s">
-          <p class="detail__excerpt t-lead">{{ project.excerpt }}</p>
-          <dl class="facts">
-            <div v-for="f in facts" :key="f.label">
-              <dt class="t-label">{{ f.label }}</dt>
-              <dd>{{ f.value }}</dd>
+            <div class="rise sheet__pills" style="--d: 0.22s">
+              <a
+                v-if="project.live"
+                :href="project.live"
+                target="_blank"
+                rel="noopener"
+                class="pill pill--icon"
+                :aria-label="`Visit ${project.title}`"
+              >↗</a>
+              <span class="pill">{{ project.year }}</span>
+              <span class="pill">{{ project.client }}</span>
+              <span v-for="s in project.services" :key="s" class="pill pill--quiet">{{ s }}</span>
             </div>
-          </dl>
+
+            <div class="sheet__story">
+              <section v-for="s in sections" :key="s.heading">
+                <h2 class="t-label">{{ s.heading }}</h2>
+                <p class="t-copy">{{ s.body }}</p>
+              </section>
+            </div>
+          </div>
+
+          <div class="sheet__media">
+            <!-- the clicked card flies in and becomes this first picture -->
+            <GlImage :media="project.cover" adopt eager clip class="sheet__img sheet__img--lead" />
+            <GlImage v-for="m in project.gallery" :key="m.url" :media="m" clip class="sheet__img" />
+          </div>
         </div>
+      </div>
 
-        <!-- the clicked card flies in and becomes this image -->
-        <GlImage :media="project.cover" ratio="16 / 9" adopt eager class="detail__hero" />
-      </section>
-
-      <section v-if="sections[0]" class="section grid12 gutter">
-        <h2 class="story__h t-label">{{ sections[0].heading }}</h2>
-        <p class="story__p t-copy">{{ sections[0].body }}</p>
-      </section>
-
-      <section v-if="wide" class="section gutter">
-        <GlImage :media="wide" class="media-wide" />
-      </section>
-
-      <section v-if="sections[1]" class="section grid12 gutter">
-        <h2 class="story__h t-label">{{ sections[1].heading }}</h2>
-        <p class="story__p t-copy">{{ sections[1].body }}</p>
-      </section>
-
-      <section v-if="tall" class="section grid12 pair gutter">
-        <p class="pair__note t-label">{{ tall.alt }}</p>
-        <div class="pair__media">
-          <GlImage :media="tall" class="media-tall" />
-        </div>
-      </section>
-
-      <section v-for="s in sections.slice(2)" :key="s.heading" class="section grid12 gutter">
-        <h2 class="story__h t-label">{{ s.heading }}</h2>
-        <p class="story__p t-copy">{{ s.body }}</p>
-      </section>
-
-      <NextProject v-if="next && next.slug !== project.slug" :project="next" />
-      <SiteFooter />
+      <button type="button" class="sheet__close" aria-label="Close project" @click="navigateTo('/')">
+        <span aria-hidden="true">×</span>
+      </button>
     </div>
+
+    <!-- the neighbours wait just outside the panel -->
+    <NuxtLink
+      v-if="prev && prev.slug !== project.slug"
+      :to="`/projects/${prev.slug}`"
+      class="peek peek--prev"
+      :aria-label="`Previous project: ${prev.title}`"
+    >
+      <GlImage :media="prev.cover" :parallax="0" class="peek__img" />
+    </NuxtLink>
+    <NuxtLink
+      v-if="next && next.slug !== project.slug"
+      :to="`/projects/${next.slug}`"
+      class="peek peek--next"
+      :aria-label="`Next project: ${next.title}`"
+    >
+      <GlImage :media="next.cover" :parallax="0" class="peek__img" />
+    </NuxtLink>
   </main>
 </template>

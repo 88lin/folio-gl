@@ -19,11 +19,23 @@ uniform float u_dim;       // 0..1 — another card is hovered
 uniform float u_dimK;
 uniform float u_edge;     // hairline on the rim, added light
 uniform vec3  u_bg;
+uniform vec4  u_clip;      // x, y, w, h in css px, top-left origin — the sheet the picture lives in
+uniform float u_clipRadius;
+uniform float u_clipOn;
+uniform vec2  u_res;       // viewport css px
+uniform float u_dpr;
 
 varying vec2 vUv;
 varying float vDepth;
 
 void main() {
+  // Pictures inside a sheet are clipped to it, so nothing spills past the panel's edge.
+  if (u_clipOn > 0.5) {
+    vec2 sp = vec2(gl_FragCoord.x / u_dpr, u_res.y - gl_FragCoord.y / u_dpr);
+    vec2 q = sp - (u_clip.xy + u_clip.zw * 0.5);
+    if (sdRoundBox(q, u_clip.zw * 0.5, u_clipRadius) > 0.0) discard;
+  }
+
   // Rounded rect in pixel space; the reveal collapses it vertically about its centre.
   vec2 p = (vUv - 0.5) * u_size;
   vec2 b = u_size * 0.5 * vec2(1.0, u_reveal);

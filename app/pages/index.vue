@@ -9,7 +9,6 @@ const list = computed(() => projects.value ?? [])
 /** Three copies of the list: the rail wraps, so there is always a card on both sides. */
 const rail = computed(() => [...list.value, ...list.value, ...list.value])
 const track = ref<HTMLElement>()
-const bar = ref<HTMLElement>()
 const active = ref(0)
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -58,6 +57,7 @@ onMounted(() => {
   if (!gl) return
   offLayout = gl.scroll.onLayout(layoutRail)
   layoutRail()
+  gl.backdrop.setFloor(true)
 })
 onBeforeUnmount(() => {
   offLayout?.()
@@ -105,14 +105,16 @@ useGlFrame((f) => {
     }
   }
   if (best !== active.value) active.value = best % list.value.length
-  if (bar.value) bar.value.style.transform = `scaleX(${(0.04 + 0.96 * gl.scroll.progress).toFixed(4)})`
   const accent = list.value[active.value]?.accent ?? ''
   if (accent && accent !== lastAccent) {
     lastAccent = accent
     gl.backdrop.set(accent, 1, 0.5)
   }
 })
-onBeforeUnmount(() => gl?.backdrop.set(null))
+onBeforeUnmount(() => {
+  gl?.backdrop.set(null)
+  gl?.backdrop.setFloor(false)
+})
 
 let busy = false
 async function open(p: Project, el: HTMLElement, label: HTMLElement | null) {
@@ -141,14 +143,6 @@ async function open(p: Project, el: HTMLElement, label: HTMLElement | null) {
           @open="open"
         />
       </div>
-    </div>
-
-    <div class="hud t-label" aria-hidden="true">
-      <span class="rise mute" style="--d: 0.6s">Scroll or drag</span>
-      <span class="rise hud__bar" style="--d: 0.7s"><span ref="bar" /></span>
-      <span class="rise num" style="--d: 0.8s; justify-self: end">
-        <span>{{ pad(active + 1) }}</span><span class="mute"> / {{ pad(list.length) }}</span>
-      </span>
     </div>
 
     <SiteFooter class="home__footer" />

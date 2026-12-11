@@ -10,11 +10,13 @@ const props = withDefaults(defineProps<{
   adopt?: boolean
   /** Image travel inside its frame while scrolling (0 = off). */
   parallax?: number
+  /** Clip the picture to the sheet it sits in. */
+  clip?: boolean
   eager?: boolean
-}>(), { ratio: undefined, adopt: false, parallax: 0.035, eager: false })
+}>(), { ratio: undefined, adopt: false, parallax: 0.035, clip: false, eager: false })
 
 const el = ref<HTMLElement>()
-useGlPlane(el, () => ({ src: props.media.url, adopt: props.adopt, parallax: props.parallax }))
+useGlPlane(el, () => ({ src: props.media.url, adopt: props.adopt, parallax: props.parallax, clip: props.clip }))
 defineExpose({ el })
 </script>
 
