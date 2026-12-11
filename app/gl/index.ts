@@ -150,13 +150,6 @@ export class GL {
     f.target = this.pointer.target
 
     this.planes.update(f)
-    // the cursor is a light: it follows the pointer and takes the colour of what is under it
-    this.backdrop.setCursor(
-      this.pointer.uv.x,
-      this.pointer.uv.y,
-      this.planes.hovered?.tone ?? null,
-      this.pointer.active && this.pointer.mouse,
-    )
     for (const cb of this.frameCbs) {
       try {
         cb(f)

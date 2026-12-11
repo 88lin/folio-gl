@@ -65,7 +65,7 @@ const tall = computed(() => project.value?.gallery[1] ?? null)
         </div>
 
         <!-- the clicked card flies in and becomes this image -->
-        <GlImage :media="project.cover" ratio="16 / 9" :focus="project.focus" :tone="project.accent" adopt eager class="detail__hero" />
+        <GlImage :media="project.cover" ratio="16 / 9" adopt eager class="detail__hero" />
       </section>
 
       <section v-if="sections[0]" class="section grid12 gutter">

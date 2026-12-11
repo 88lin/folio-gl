@@ -32,7 +32,7 @@ async function go(e: MouseEvent) {
           <p class="t-label mute">Next project</p>
           <h2 class="next__title t-display">{{ project.title }}</h2>
         </div>
-        <GlImage ref="img" :media="project.cover" :focus="project.focus" :tone="project.accent" :parallax="0" class="next__media" />
+        <GlImage ref="img" :media="project.cover" :parallax="0" class="next__media" />
       </div>
     </a>
   </section>

@@ -10,22 +10,11 @@ const props = withDefaults(defineProps<{
   adopt?: boolean
   /** Image travel inside its frame while scrolling (0 = off). */
   parallax?: number
-  /** Where the subject sits in the image (0..1) — keeps it in frame when the frame crops. */
-  focus?: { x: number; y: number }
-  /** Colour the page's cursor light takes on while this image is hovered. */
-  tone?: string
   eager?: boolean
-}>(), { ratio: undefined, adopt: false, parallax: 0.035, focus: undefined, tone: undefined, eager: false })
+}>(), { ratio: undefined, adopt: false, parallax: 0.035, eager: false })
 
 const el = ref<HTMLElement>()
-useGlPlane(el, () => ({
-  src: props.media.url,
-  video: props.media.video,
-  focus: props.focus,
-  tone: props.tone,
-  adopt: props.adopt,
-  parallax: props.parallax,
-}))
+useGlPlane(el, () => ({ src: props.media.url, adopt: props.adopt, parallax: props.parallax }))
 defineExpose({ el })
 </script>
 
@@ -42,7 +31,6 @@ defineExpose({ el })
       :width="media.width"
       :height="media.height"
       class="gl-hide size-full object-cover"
-      :style="focus ? { objectPosition: `${focus.x * 100}% ${focus.y * 100}%` } : undefined"
       draggable="false"
       :loading="eager ? 'eager' : 'lazy'"
       decoding="async"

@@ -10,7 +10,6 @@ import { gsap } from 'gsap'
 const el = ref<HTMLElement>()
 const text = ref('')
 const on = ref(false)
-const lit = ref(false)
 
 let cleanup: (() => void) | null = null
 
@@ -52,7 +51,6 @@ onMounted(() => {
     }
     if (label) text.value = label
     if (on.value !== !!label) on.value = !!label
-    if (lit.value !== inside) lit.value = inside
   }
 
   window.addEventListener('pointermove', onMove, { passive: true })
@@ -73,8 +71,7 @@ onBeforeUnmount(() => cleanup?.())
 </script>
 
 <template>
-  <div ref="el" class="cursor" :class="{ 'is-on': on, 'is-lit': lit }" aria-hidden="true">
-    <div class="cursor__light" />
+  <div ref="el" class="cursor" :class="{ 'is-on': on }" aria-hidden="true">
     <div class="cursor__disc">{{ text }}</div>
   </div>
 </template>
