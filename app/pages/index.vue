@@ -110,10 +110,13 @@ useGlFrame((f) => {
     lastAccent = accent
     gl.backdrop.set(accent, 1, 0.5)
   }
+  // the card in the middle pools its colour on the floor
+  gl.backdrop.setCard(gl.planes.get(cards[best]!)?.rect ?? null, accent || null)
 })
 onBeforeUnmount(() => {
   gl?.backdrop.set(null)
   gl?.backdrop.setFloor(false)
+  gl?.backdrop.setCard(null, null)
 })
 
 let busy = false

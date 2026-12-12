@@ -121,6 +121,7 @@ export class DomPlane {
       u_lean: { value: 0 },
       u_leanK: { value: C.lean },
       u_tilt: { value: this.still ? 0 : C.tilt },
+      u_bulge: { value: this.still ? 0 : C.bulge },
       u_bend: { value: this.still ? 0 : C.bend },
       u_lift: { value: C.hoverLift },
       u_viewport: { value: new THREE.Vector2(core.width, core.height) },
@@ -144,6 +145,11 @@ export class DomPlane {
       u_dimK: { value: C.dim },
       u_edge: { value: C.edge },
       u_bg: { value: color(GL_CONFIG.colors.bg) },
+      u_lit: { value: 0 },
+      u_curve: { value: C.curve },
+      u_diffK: { value: C.diffuse },
+      u_specK: { value: C.specular },
+      u_gloss: { value: C.gloss },
       u_clip: { value: new THREE.Vector4() },
       u_clipRadius: { value: 0 },
       u_clipOn: { value: 0 },
@@ -352,6 +358,7 @@ export class DomPlane {
     u.u_vel.value = free ? f.vel : damp(u.u_vel.value, 0, 10, f.dt)
     u.u_axis.value = f.axis === 'x' ? 0 : 1
     u.u_lean.value = damp(u.u_lean.value, this.lean && horizontal && free ? 1 : 0, 6, f.dt)
+    u.u_lit.value = u.u_lean.value
     u.u_viewport.value.set(W, H)
     u.u_size.value.set(w, h)
     u.u_time.value = f.time

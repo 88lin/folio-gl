@@ -24,9 +24,17 @@ uniform float u_clipRadius;
 uniform float u_clipOn;
 uniform vec2  u_res;       // viewport css px
 uniform float u_dpr;
+uniform float u_lit;       // 0..1 — the card is on the rail and lit
+uniform float u_curve;     // how convex the panel is
+uniform float u_diffK;     // how much the unlit side darkens
+uniform float u_specK;     // sheen strength
+uniform float u_gloss;     // sheen tightness
 
 varying vec2 vUv;
 varying float vDepth;
+varying float vTurn;
+
+const vec3 LIGHT = vec3(-0.3714, 0.5571, 0.7428); // normalize(-0.4, 0.6, 0.8)
 
 void main() {
   // Pictures inside a sheet are clipped to it, so nothing spills past the panel's edge.
@@ -67,6 +75,18 @@ void main() {
 
   // Depth: cards leaning away get a touch darker.
   col *= 1.0 - clamp(-vDepth / 900.0, 0.0, 0.35);
+
+  // Light. The panel is convex and turned towards the middle of the room, so the side
+  // that faces the lamp brightens and a soft sheen runs across it.
+  vec3 nrm = normalize(vec3(-(vUv.x - 0.5) * 2.0 * u_curve, 0.0, 1.0));
+  float cs = cos(vTurn);
+  float sn = sin(vTurn);
+  nrm = vec3(nrm.x * cs + nrm.z * sn, nrm.y, -nrm.x * sn + nrm.z * cs);
+  float lit = dot(nrm, LIGHT) * 0.5 + 0.5;       // wrapped: nothing falls to black
+  vec3 h = normalize(LIGHT + vec3(0.0, 0.0, 1.0));
+  float spec = pow(max(dot(nrm, h), 0.0), u_gloss);
+  col *= 1.0 - u_lit * u_diffK * (1.0 - lit);
+  col += vec3(u_specK * u_lit * spec);
 
   // Spotlight: when another card is hovered this one sinks into the dark.
   float lum = dot(col, vec3(0.299, 0.587, 0.114));

@@ -21,6 +21,10 @@ export class Backdrop {
   private centerYTarget = 0.5
   private floor = 0
   private floorTarget = 0
+  private cardColor = new THREE.Color(0, 0, 0)
+  private cardColorTarget = new THREE.Color(0, 0, 0)
+  private cardAlpha = 0
+  private cardAlphaTarget = 0
 
   constructor(private core: Core) {
     const F = GL_CONFIG.floor
@@ -41,6 +45,10 @@ export class Backdrop {
         u_cell: { value: F.cell },
         u_floorY: { value: 0 },
         u_fade: { value: F.fade },
+        u_horizon: { value: F.horizon },
+        u_card: { value: new THREE.Vector4() },
+        u_cardGlow: { value: new THREE.Color(0, 0, 0) },
+        u_cardAlpha: { value: 0 },
         u_sheet: { value: new THREE.Vector4() },
         u_sheetRadius: { value: 0 },
         u_sheetColor: { value: color(GL_CONFIG.sheet.color) },
@@ -70,6 +78,20 @@ export class Backdrop {
     this.floorTarget = on ? GL_CONFIG.floor.strength : 0
   }
 
+  /** The card in the middle of the room: it pools its colour on the floor beneath it. */
+  setCard(rect: Rect | null, hex: string | null) {
+    const u = this.mesh.material.uniforms
+    if (rect) u.u_card.value.set(rect.x, rect.y, rect.w, rect.h)
+    if (hex) {
+      try {
+        this.cardColorTarget.set(hex)
+      } catch {
+        this.cardColorTarget.setRGB(0, 0, 0)
+      }
+    }
+    this.cardAlphaTarget = rect && hex ? GL_CONFIG.floor.pool : 0
+  }
+
   /** The sheet for this frame — the GL layer reads its rect once and hands it over. */
   setSheet(rect: Rect | null, radius: number, alpha: number) {
     const u = this.mesh.material.uniforms
@@ -83,6 +105,7 @@ export class Backdrop {
     return Math.abs(this.strength - this.strengthTarget) > 0
       || Math.abs(this.centerY - this.centerYTarget) > 0
       || Math.abs(this.floor - this.floorTarget) > 0
+      || Math.abs(this.cardAlpha - this.cardAlphaTarget) > 0
       || Math.abs(this.color.r - this.target.r) + Math.abs(this.color.g - this.target.g) + Math.abs(this.color.b - this.target.b) > 0
   }
 
@@ -92,6 +115,8 @@ export class Backdrop {
     return [
       this.color.r, this.color.g, this.color.b, this.strength, this.centerY, this.floor,
       s.x, s.y, s.z, s.w, u.u_sheetRadius.value, u.u_sheetAlpha.value,
+      (u.u_card.value as THREE.Vector4).x, (u.u_card.value as THREE.Vector4).y, (u.u_card.value as THREE.Vector4).z, this.cardAlpha,
+      this.cardColor.r, this.cardColor.g, this.cardColor.b,
     ].map((v) => v.toFixed(3)).join(',')
   }
 
@@ -106,6 +131,10 @@ export class Backdrop {
     this.strength = ease(this.strength, this.strengthTarget)
     this.centerY = ease(this.centerY, this.centerYTarget)
     this.floor = ease(this.floor, this.floorTarget)
+    this.cardAlpha = ease(this.cardAlpha, this.cardAlphaTarget)
+    this.cardColor.r = ease(this.cardColor.r, this.cardColorTarget.r)
+    this.cardColor.g = ease(this.cardColor.g, this.cardColorTarget.g)
+    this.cardColor.b = ease(this.cardColor.b, this.cardColorTarget.b)
 
     const u = this.mesh.material.uniforms
     u.u_glow.value.copy(this.color)
@@ -115,5 +144,7 @@ export class Backdrop {
     u.u_res.value.set(this.core.width, this.core.height)
     u.u_floor.value = this.floor
     u.u_floorY.value = -this.core.height * GL_CONFIG.floor.depth
+    u.u_cardGlow.value.copy(this.cardColor)
+    u.u_cardAlpha.value = this.cardAlpha
   }
 }

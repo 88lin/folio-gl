@@ -10,6 +10,11 @@ uniform float u_floor;     // grid line brightness (0 = no floor)
 uniform float u_cell;      // world units between lines
 uniform float u_floorY;    // world y of the ground
 uniform float u_fade;      // how fast the grid dies with distance
+uniform float u_horizon;
+
+uniform vec4  u_card;      // the card in the middle of the room, css px
+uniform vec3  u_cardGlow;
+uniform float u_cardAlpha;
 
 uniform vec4  u_sheet;     // x, y, w, h in css px, top-left origin
 uniform float u_sheetRadius;
@@ -46,6 +51,14 @@ void main() {
   vec2 grid = abs(fract(cell - 0.5) - 0.5) / max(fwidth(cell), 1e-5);
   float line = 1.0 - min(min(grid.x, grid.y), 1.0);
   col += vec3(u_floor) * line * exp(-u_camZ * t * u_fade) * step(w0.y, -0.5);
+
+  // Where the floor meets the dark, and the light the middle card pools on the ground.
+  col += vec3(u_horizon) * exp(-abs(w0.y) * 0.02) * step(w0.y, 0.0);
+  if (u_cardAlpha > 0.001) {
+    vec2 cc = vec2(u_card.x + u_card.z * 0.5, u_card.y + u_card.w * 1.1);
+    vec2 dd = (px - cc) / vec2(u_card.z * 0.7, u_card.w * 0.42);
+    col += u_cardGlow * exp(-dot(dd, dd) * 1.5) * u_cardAlpha;
+  }
 
   // The sheet: a light panel the pictures sit in.
   if (u_sheetAlpha > 0.001) {
